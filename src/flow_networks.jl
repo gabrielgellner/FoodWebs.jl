@@ -53,6 +53,65 @@ function FlowNetwork(
     return net
 end
 
+"""
+    FlowNetwork(from, to, values; components, externals = nothing, respiration_externals = (),
+                living = true, tol = 0.05)
+
+The network of the flows `values[k]` from compartment `from[k]` to compartment `to[k]`, as
+linear inverse models (LIM) and edge lists give them. `components` names the compartments
+in order; every other name is outside the network:
+
+- A flow between two components is a flow of the matrix; flows between the same pair add up.
+- A flow into a component from outside is an input.
+- A flow from a component to outside is respiration when its destination is in
+  `respiration_externals`, and an export otherwise.
+
+With `externals` given, every name must be a component or an external, which catches a
+misspelled compartment. `living` and `tol` are those of the matrix constructor. Throws an
+`ArgumentError` for a flow between two names outside the network and for a negative value.
+
+```julia
+m = PolytopeSamplers.LIM.read("model.txt")
+net = FlowNetwork(m.from, m.to, x; components = m.components, externals = m.externals,
+                  respiration_externals = ["CO2"])
+```
+"""
+function FlowNetwork(
+        from::AbstractVector, to::AbstractVector, values::AbstractVector{<:Real};
+        components, externals = nothing, respiration_externals = (), living = true,
+        tol::Real = 0.05,
+    )
+    length(from) == length(to) == length(values) ||
+        throw(DimensionMismatch("from, to and values must have the same length"))
+    names = string.(collect(components))
+    allunique(names) || throw(ArgumentError("components must have distinct names"))
+    index = Dict(c => i for (i, c) in enumerate(names))
+    outside = externals === nothing ? nothing : Set(string.(externals))
+    respired = Set(string.(respiration_externals))
+    n = length(names)
+    T, z, e, r = zeros(n, n), zeros(n), zeros(n), zeros(n)
+    for (a, b, v) in zip(string.(from), string.(to), values)
+        if outside !== nothing
+            for c in (a, b)
+                haskey(index, c) || c in outside ||
+                    throw(ArgumentError("$c is neither a component nor an external"))
+            end
+        end
+        v >= 0 || throw(ArgumentError("the flow from $a to $b is negative: $v"))
+        i, j = get(index, a, 0), get(index, b, 0)
+        if i > 0 && j > 0
+            T[i, j] += v
+        elseif j > 0
+            z[j] += v
+        elseif i > 0
+            (b in respired ? r : e)[i] += v
+        else
+            throw(ArgumentError("the flow from $a to $b joins no component"))
+        end
+    end
+    return FlowNetwork(T; inputs = z, exports = e, respiration = r, living, names, tol)
+end
+
 Base.show(io::IO, net::FlowNetwork) = print(
     io, "FlowNetwork with ", length(net.inputs), " compartments and ", count(>(0), net.flows), " flows"
 )

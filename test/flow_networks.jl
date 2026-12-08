@@ -112,6 +112,40 @@ end
     @test trophic_levels(net)[3] ≈ 1 + (100 * 1 + 20 * 2) / 120
 end
 
+@testset "flow network from an edge list" begin
+    # the cycle network as edges, with the 1 → 2 flow in two parts and `In`, `Out` and `CO2`
+    # outside the network
+    from = ["In", "1", "1", "2", "3", "3", "2"]
+    to = ["1", "2", "2", "3", "1", "Out", "CO2"]
+    values = [100, 70, 50, 60, 20, 40, 60]
+    net = FlowNetwork(
+        from, to, values; components = ["1", "2", "3"], externals = ["In", "Out", "CO2"],
+        respiration_externals = ["CO2"], living = [true, true, false]
+    )
+    ref = cycle_network()
+    for f in fieldnames(FlowNetwork)
+        @test getfield(net, f) == getfield(ref, f)
+    end
+    @test finn_cycling_index(net) ≈ 1 / 6
+
+    # `components` sets the order; names may be symbols; without respiration externals every
+    # flow out of the network is an export
+    net = FlowNetwork(Symbol.(from), Symbol.(to), values; components = [:3, :1, :2])
+    @test net.names == ["3", "1", "2"]
+    @test net.flows == [0 20 0; 0 0 120; 60 0 0]
+    @test net.inputs == [0, 100, 0]
+    @test net.exports == [40, 0, 60] && net.respiration == zeros(3)
+
+    # a misspelled component is caught by `externals`, and otherwise by the steady-state check
+    typo = replace(to, "3" => "Three")
+    @test_throws ArgumentError FlowNetwork(from, typo, values; components = ["1", "2", "3"], externals = ["In", "Out", "CO2"])
+    @test_throws ArgumentError FlowNetwork(from, typo, values; components = ["1", "2", "3"])
+    @test_throws ArgumentError FlowNetwork(["In"], ["Out"], [1.0]; components = ["1"], tol = Inf)
+    @test_throws ArgumentError FlowNetwork(["In", "1"], ["1", "Out"], [1.0, -1.0]; components = ["1"], tol = Inf)
+    @test_throws ArgumentError FlowNetwork(["In"], ["1"], [1.0]; components = ["1", "1"], tol = Inf)
+    @test_throws DimensionMismatch FlowNetwork(["In"], ["1", "1"], [1.0]; components = ["1"])
+end
+
 @testset "flow network argument errors" begin
     @test_throws ArgumentError FlowNetwork([0 1; 0 0]; inputs = [1, 0])
     net = FlowNetwork([0 1; 0 0]; inputs = [1, 0], tol = Inf)

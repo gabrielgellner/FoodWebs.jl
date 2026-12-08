@@ -81,8 +81,22 @@ a = ascendency(net)
 )
 ```
 
+Models that list their flows as edges, such as linear inverse models, give a network by
+the edge-list constructor, which sorts each flow into the flow matrix, the inputs, the
+exports or the respiration:
+
+```@example energetics
+net = FlowNetwork(
+    ["CO2", "Phy", "Phy", "Zoo", "Phy", "Zoo"], ["Phy", "Zoo", "CO2", "CO2", "Out", "Out"],
+    [100.0, 40.0, 30.0, 24.0, 30.0, 16.0];
+    components = ["Phy", "Zoo"], externals = ["CO2", "Out"], respiration_externals = ["CO2"],
+)
+(; net.flows, net.inputs, net.exports, net.respiration)
+```
+
 ```@docs
 FlowNetwork
+FlowNetwork(::AbstractVector, ::AbstractVector, ::AbstractVector{<:Real})
 throughflow
 total_system_throughflow
 total_system_throughput
