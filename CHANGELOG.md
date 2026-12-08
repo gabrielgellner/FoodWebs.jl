@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.13.0] - 2026-12-08
+
+### Features
+
+- Add response models with general functional responses at fixed fluxes (#138) (#139)
+
 ## [0.12.0] - 2026-11-04
 
 ### Features
