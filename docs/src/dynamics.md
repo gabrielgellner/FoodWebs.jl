@@ -136,7 +136,52 @@ pulse_response
 TypeIIModel
 type2_model
 community_matrix(::TypeIIModel)
-handling_fractions
+handling_fractions(::TypeIIModel)
 type2_problem
 type2_dynamics
+```
+
+## General functional responses and elasticities
+
+Near an equilibrium a model is set by its fluxes and the elasticities of its flows, the percent
+change of each flow per percent change of a density. In relative units, `diag(x)⁻¹ J diag(x)`,
+each entry of the Jacobian is a sum over the flows of a species of the flow per unit biomass times
+its elasticity, the split of generalized models into scale, branching and exponents (Gross et al.
+2009). A point of the polytope fixes the fluxes; the shape of the functional responses fixes the
+elasticities.
+
+[`response_model`](@ref) builds a [`ResponseModel`](@ref) with the equilibrium and link fluxes of a
+point and responses of a chosen shape at the equilibrium: saturation (`handling_fraction`, as in
+[`type2_model`](@ref)), a Hill exponent for type III responses (`hill`), prey switching
+(`switching`), predator interference (`interference`), the exponent of self-regulation in density
+(`mortality`) and an Allee effect on growth (`allee`). [`elasticities`](@ref) gives the elasticity
+of every flow to every density, and [`community_matrix`](@ref community_matrix(::ResponseModel))
+the Jacobian built from them. [`response_rhs!`](@ref) is the right-hand side for an ODE solver,
+and [`scale_attack`](@ref) multiplies every attack rate, for sweeps of interaction strength.
+
+A type III response raises the elasticity of predation to its prey above 1, so a rare prey escapes
+its predator. Saturated at `τ = 0.2`, the stable communities above lose stability with type II
+responses (`b = 1`) and regain it with a Hill exponent of about 1.3 or more:
+
+```@example dynamics
+bs = 1:0.1:2
+fig = Figure(size = (450, 350))
+ax = Axis(fig[1, 1]; xlabel = "Hill exponent b", ylabel = "spectral abscissa", title = "τ = 0.2")
+for θ in θs
+    lines!(ax, bs, [spectral_abscissa(community_matrix(response_model(fc, θ; handling_fraction = 0.2, hill = b))) for b in bs])
+end
+fig
+```
+
+Gross, T., Rudolf, L., Levin, S. A. & Dieckmann, U. Generalized models reveal stabilizing factors in
+food webs. Science 325, 747–750 (2009).
+
+```@docs
+ResponseModel
+response_model
+elasticities
+community_matrix(::ResponseModel)
+response_rhs!
+scale_attack
+handling_fractions(::ResponseModel, ::AbstractVector)
 ```
