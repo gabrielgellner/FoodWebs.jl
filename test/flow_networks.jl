@@ -1,6 +1,6 @@
 using FoodWebs
 using Test
-using LinearAlgebra: I
+using LinearAlgebra: I, diag
 
 # A cycle 1 → 2 → 3 → 1 through the detritus compartment 3: compartment 1 takes an input of 100
 # and the 20 that 3 returns, 2 respires half its throughflow, and 3 exports 40
@@ -158,4 +158,122 @@ end
     # within tol of its outflows a compartment is at steady state
     @test FlowNetwork([0 1; 0 0]; inputs = [1, 0], respiration = [0, 1.04]) isa FlowNetwork
     @test_throws ArgumentError FlowNetwork([0 1; 0 0]; inputs = [1, 0], respiration = [0, 1.1])
+end
+
+# The community matrices of test/fixtures/make_flow_jacobian.R: fwstability's Jacobians of a
+# hand-made web and of three solutions of the Keuka Lake LIM, keyed by case
+function flow_jacobian_cases()
+    fixture(name) = FoodWebs.read_csv(joinpath(@__DIR__, "fixtures", name))[2]
+    flows, nodes, entries, stability = fixture.(
+        ["flow_jacobian_flows.csv", "flow_jacobian_nodes.csv", "flow_jacobian.csv", "flow_jacobian_stability.csv"]
+    )
+    cases = Dict{String, Any}()
+    for (case, λ, λd) in stability
+        rows = filter(r -> r[1] == case, nodes)
+        cases[case] = (;
+            flows = [(r[2], r[3], parse(Float64, r[4])) for r in flows if r[1] == case],
+            names = getindex.(rows, 2), living = getindex.(rows, 3) .== "TRUE",
+            biomass = Dict(r[2] => parse(Float64, r[4]) for r in rows if r[4] != "NA"),
+            efficiency = Dict(r[2] => parse(Float64, r[5]) for r in rows),
+            J = Dict((r[2], r[3]) => parse(Float64, r[4]) for r in entries if r[1] == case),
+            λ = parse(Float64, λ), λd = parse(Float64, λd),
+        )
+    end
+    return cases
+end
+
+# The fixture's matrix in the order of `names`
+fixture_matrix(c, names) = [get(c.J, (a, b), 0.0) for a in names, b in names]
+
+# The hand web: P takes an input of 100, H eats P, B, C and Det, C eats H, B eats Doc
+function hand_network(c)
+    return FlowNetwork(
+        first.(c.flows), getindex.(c.flows, 2), last.(c.flows); components = c.names,
+        externals = ["IN", "OUT", "CO2"], respiration_externals = ["CO2"], living = c.living
+    )
+end
+
+@testset "energy budget by hand" begin
+    c = flow_jacobian_cases()["hand"]
+    net = hand_network(c)
+    a = [c.efficiency[k] for k in c.names]
+    b = energy_budget(net; efficiency = a)
+    # P, B, H, C, Det, Doc: H eats 30 + 3 + 2 + 10, assimilates half, respires 8 and loses 10 to C
+    @test b.consumption == [100, 15, 45, 10, 84, 25]
+    @test b.assimilation[1:4] ≈ [100, 9, 22.5, 8]
+    @test b.production[1:4] ≈ [90, 4, 14.5, 4]
+    @test b.predation == [30, 3, 10, 2, 10, 15]
+    @test b.mortality[1:4] ≈ [60, 1, 4.5, 2]
+    @test b.production_efficiency[1:4] ≈ [0.9, 4 / 9, 14.5 / 22.5, 0.5]
+    @test all(isnan, b.mortality[5:6]) && all(isnan, b.egestion[5:6])
+    # a living compartment's intake leaves as egestion, respiration, predation, exports and
+    # mortality, and its flows to dead compartments are its egestion and mortality
+    for i in 1:4
+        @test b.consumption[i] ≈ b.egestion[i] + b.respiration[i] + b.predation[i] + b.exports[i] + b.mortality[i]
+        @test sum(net.flows[i, 5:6]) ≈ b.egestion[i] + b.mortality[i]
+    end
+    @test_throws ArgumentError energy_budget(net; efficiency = 0)
+    @test_throws ArgumentError energy_budget(net; efficiency = [1.5, 0.5, 0.5, 0.5, 1, 1])
+    @test_throws DimensionMismatch energy_budget(net; efficiency = [1, 1])
+    # non-living efficiencies are ignored
+    @test energy_budget(net; efficiency = [a[1:4]; NaN; NaN]).mortality[1:4] ≈ b.mortality[1:4]
+end
+
+@testset "community matrix of a flow network against fwstability" begin
+    cases = flow_jacobian_cases()
+
+    c = cases["hand"]
+    net = hand_network(c)
+    x = [c.biomass[k] for k in c.names]
+    a = [c.efficiency[k] for k in c.names]
+    J = community_matrix(net, x; efficiency = a)
+    @test J ≈ fixture_matrix(c, c.names) rtol = 1.0e-12
+    @test spectral_abscissa(J) ≈ c.λ rtol = 1.0e-10
+    @test spectral_abscissa(normalize_diagonal(J, net.living)) ≈ c.λd rtol = 1.0e-10
+    # by hand: H eats P (−30/5) and P feeds H (½ · 14.5/22.5 · 30/10); P sends 40 to Det, and H's
+    # egestion from eating P, ½ · 30, goes to Det in the share 22/27 of H's flows to dead pools
+    @test J[1, 3] ≈ -6 && J[3, 1] ≈ 0.5 * 14.5 / 22.5 * 3
+    @test J[5, 1] ≈ (40 + 15 * 22 / 27) / 10
+    # Det's self-damping is what H assimilates from it, Doc's what B assimilates and what flows to Det
+    @test J[5, 5] ≈ -0.5 * 10 / 100 && J[6, 6] ≈ -(0.6 * 15 + 6) / 20
+    # H and C eat each other: with net flows only H → C (8) counts
+    @test J[3, 4] ≈ -8 / 2 && J[4, 3] ≈ 0.8 * 0.5 * 8 / 5
+    J_gross = community_matrix(net, x; efficiency = a, net_flows = false)
+    @test J_gross[3, 4] ≈ -10 / 2 + 0.5 * (14.5 / 22.5) * 2 / 2
+    # given rates replace the budget's
+    J_rates = community_matrix(net, x; efficiency = a, mortality = 2, production_efficiency = 0.5)
+    @test diag(J_rates)[1:4] == fill(-2, 4) && J_rates[3, 1] ≈ 0.5 * 0.5 * 3
+
+    # Keuka Lake: the LIM's flows with POC and DOC merged into DET, as limcat's script does
+    for case in ("keuka_1", "keuka_3000", "keuka_6000")
+        c = cases[case]
+        merge(name) = name in ("POC", "DOC") ? "DET" : name
+        components = filter(!in(("POC", "DOC")), c.names)
+        net = FlowNetwork(
+            merge.(first.(c.flows)), merge.(getindex.(c.flows, 2)), last.(c.flows); components,
+            externals = ["Det_i", "CO2"], respiration_externals = ["CO2"], living = components .!= "DET"
+        )
+        x = [c.biomass[k] for k in components]
+        a = [c.efficiency[k] for k in components]
+        @test all(>(0), energy_budget(net; efficiency = a).mortality[net.living])
+        J = community_matrix(net, x; efficiency = a)
+        @test J ≈ fixture_matrix(c, components) rtol = 1.0e-9
+        @test spectral_abscissa(J) ≈ c.λ rtol = 1.0e-8
+        @test spectral_abscissa(normalize_diagonal(J, net.living)) ≈ c.λd rtol = 1.0e-8
+    end
+end
+
+@testset "community matrix of a flow network argument errors" begin
+    c = flow_jacobian_cases()["hand"]
+    net = hand_network(c)
+    x = [c.biomass[k] for k in c.names]
+    @test_throws DimensionMismatch community_matrix(net, x[1:3]; efficiency = 0.5)
+    @test_throws ArgumentError community_matrix(net, [0; x[2:end]]; efficiency = 0.5)
+    J = community_matrix(net, x; efficiency = [c.efficiency[k] for k in c.names])
+    N = normalize_diagonal(J, net.living)
+    @test diag(N) == [0, 0, 0, 0, -1, -1]
+    @test N[1, 3] ≈ J[1, 3] / abs(J[1, 1])
+    @test_throws DimensionMismatch normalize_diagonal(J, net.living[1:3])
+    J[2, 2] = 0
+    @test_throws ArgumentError normalize_diagonal(J, net.living)
 end

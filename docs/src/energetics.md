@@ -108,6 +108,53 @@ omnivory_index
 mixed_trophic_impact
 ```
 
+## Energy budgets and community matrices of flow networks
+
+[`energy_budget`](@ref) gives each compartment's consumption, egestion, assimilation,
+production, losses to predation and non-predatory mortality from its flows and its assimilation
+efficiency. These are the variables that a linear inverse model (LIM) defines for each group, so
+a sample of a LIM gives its budgets without its variable definitions. In this web, phytoplankton
+takes up 100, loses 40 to zooplankton and 30 to detritus, and zooplankton assimilates half of what
+it eats:
+
+```@example energetics
+net = FlowNetwork(
+    ["CO2", "Phy", "Phy", "Zoo", "Zoo", "Zoo", "Det", "Phy", "Det"],
+    ["Phy", "Zoo", "CO2", "CO2", "Det", "Out", "Zoo", "Det", "Out"],
+    [100.0, 40.0, 30.0, 12.0, 25.0, 8.0, 5.0, 30.0, 50.0];
+    components = ["Phy", "Zoo", "Det"], externals = ["CO2", "Out"],
+    respiration_externals = ["CO2"], living = [true, true, false],
+)
+b = energy_budget(net; efficiency = [1, 0.5, 1])
+(; b.production, b.predation, b.mortality, b.production_efficiency)
+```
+
+[`community_matrix`](@ref community_matrix(::FlowNetwork, ::AbstractVector{<:Real})) builds the
+Jacobian of the Lotka–Volterra model with linear feeding that has these flows at equilibrium
+with the given biomasses (de Ruiter et al. 1995), as the R package fwstability does: predators
+and prey interact through their flows, detritus through what each compartment sends to it, and
+the diagonal holds each living compartment's non-predatory mortality rate.
+[`normalize_diagonal`](@ref) scales each row by its diagonal and sets the living diagonals to 0;
+the [`spectral_abscissa`](@ref) of the result is `λd`, the fraction of the maximum self-damping
+the web needs to be stable (Neutel & Thorne 2014):
+
+```@example energetics
+x = [2.0, 1.0, 10.0]
+J = community_matrix(net, x; efficiency = [1, 0.5, 1])
+spectral_abscissa(J), spectral_abscissa(normalize_diagonal(J, net.living))
+```
+
+For the samples of a LIM, build one network per sample and keep those whose groups all have a
+positive mortality; the others lose more to predation than they produce, and their `λd` is
+undefined. Several detritus pools, such as particulate and dissolved organic carbon, merge into
+one by renaming them in the flow list before building the network.
+
+```@docs
+energy_budget
+community_matrix(::FlowNetwork, ::AbstractVector{<:Real})
+normalize_diagonal
+```
+
 ## References
 
 - Borrett, S. R. & Lau, M. K. enaR: An R package for Ecosystem Network Analysis. Methods Ecol.
@@ -116,6 +163,10 @@ mixed_trophic_impact
 - Kones, J. K., Soetaert, K., van Oevelen, D. & Owino, J. O. Are network indices robust indicators
   of food web functioning? A Monte Carlo approach. Ecol. Model. 220, 370–382 (2009).
 - Ulanowicz, R. E. & Puccia, C. J. Mixed trophic impacts in ecosystems. Coenoses 5, 7–16 (1990).
+- de Ruiter, P. C., Neutel, A.-M. & Moore, J. C. Energetics, patterns of interaction strengths,
+  and stability in real ecosystems. Science 269, 1257–1260 (1995).
+- Neutel, A.-M. & Thorne, M. A. S. Interaction strengths in balanced carbon cycles and the absence
+  of a relation between ecosystem complexity and stability. Ecol. Lett. 17, 651–661 (2014).
 - Gauzens, B. et al. fluxweb: An R package to easily estimate energy fluxes in food webs.
   Methods Ecol. Evol. 10, 270–279 (2019).
 - Lang, B., Ehnes, R. B., Brose, U. & Rall, B. C. Temperature and consumer type dependencies of

@@ -274,3 +274,175 @@ function mixed_trophic_impact(net::FlowNetwork)
     Q = d - f'
     return inv(I - Q) - I
 end
+
+# A number for every compartment, or one per compartment
+function compartment_values(v, n::Integer, name)
+    v isa Real && return fill(float(v), n)
+    length(v) == n || throw(DimensionMismatch("$name must have length $n"))
+    return float.(collect(v))
+end
+
+"""
+    energy_budget(net::FlowNetwork; efficiency)
+
+The energy budget of each compartment of `net`, from its flows and the assimilation efficiency
+of each compartment (a number, or one per compartment; ignored for non-living compartments). It
+returns a named tuple of vectors:
+
+- `consumption`: the input and inflows from other compartments (the [`throughflow`](@ref)); for
+  a primary producer, its input is its production;
+- `egestion`: the unassimilated part, `(1 - efficiency) * consumption`;
+- `assimilation`: `efficiency * consumption`;
+- `respiration` and `exports`: those of `net`;
+- `production`: assimilation less respiration;
+- `predation`: the flows to living compartments, what the compartment loses to its consumers;
+- `mortality`: the non-predatory mortality, production less predation and exports;
+- `production_efficiency`: production over assimilation, `P/A`.
+
+For a living compartment at steady state, consumption is egestion, respiration, predation,
+exports and mortality, and its flows to non-living compartments are its egestion and mortality.
+A negative mortality means the compartment loses more to predation than it produces. Egestion,
+assimilation, production, mortality and production efficiency are `NaN` for non-living
+compartments.
+
+These are the variables a linear inverse model defines for each group as `Consumption`, `Unass`,
+`Prod` and `Consumed`, and the mortality and `P/A` that [`community_matrix`](@ref
+community_matrix(::FlowNetwork, ::AbstractVector{<:Real})) takes by default.
+"""
+function energy_budget(net::FlowNetwork; efficiency)
+    n = length(net.inputs)
+    a = compartment_values(efficiency, n, "efficiency")
+    all(i -> !net.living[i] || 0 < a[i] <= 1, 1:n) ||
+        throw(ArgumentError("efficiency must be in (0, 1] for living compartments"))
+    living(v) = [net.living[i] ? v[i] : NaN for i in 1:n]
+    consumption = throughflow(net)
+    predation = [sum(net.flows[i, j] for j in 1:n if net.living[j]; init = 0.0) for i in 1:n]
+    assimilation = living(a .* consumption)
+    production = assimilation .- net.respiration
+    return (;
+        consumption,
+        egestion = living((1 .- a) .* consumption),
+        assimilation,
+        respiration = copy(net.respiration),
+        exports = copy(net.exports),
+        production,
+        predation,
+        mortality = production .- predation .- net.exports,
+        production_efficiency = production ./ assimilation,
+    )
+end
+
+"""
+    community_matrix(net::FlowNetwork, biomass; efficiency, production_efficiency, mortality,
+                     net_flows = true)
+
+The community matrix (Jacobian) of the Lotka–Volterra model with linear feeding whose
+equilibrium has the flows of `net` and the given `biomass` (de Ruiter, Neutel & Moore 1995; Neutel
+& Thorne 2014), as the R package fwstability builds it. Feeding follows `F[i, j] = c_ij x_i x_j`,
+so for a flow `F[i, j]` from living prey `i` to living predator `j`:
+
+- `J[i, j] = -F[i, j] / x[j]`, the effect of the predator on its prey;
+- `J[j, i] = a[j] p[j] F[i, j] / x[i]`, the effect of the prey on its predator, with `a` the
+  assimilation efficiency and `p` the production efficiency of the predator.
+
+A non-living compartment `d`, such as detritus, is eaten by mass action and fed by its donors:
+
+- `J[c, d] = a[c] p[c] F[d, c] / x[d]`, the effect of `d` on a living consumer `c`;
+- `J[d, c] = (F[c, d] - F[d, c] + Σ_k (1 - a[k]) F[c, k] s[k, d]) / x[c]` for any other
+  compartment `c`: what `c` sends to `d`, less what it takes from `d` when `c` is living, plus the
+  egestion of each living consumer `k` of `c` from eating it. `s[k, d]` is the share of `k`'s flows
+  to non-living compartments that goes to `d`.
+
+The diagonal holds the self-damping. A living compartment has `-mortality`, its non-predatory
+mortality rate; this assumes all non-predatory mortality is density dependent, the most
+self-limitation it can have. A non-living compartment has minus its flows to living compartments,
+each times the consumer's assimilation efficiency, and to non-living compartments, over its
+biomass.
+
+`efficiency` is the assimilation efficiency of each compartment (a number or one per
+compartment). `production_efficiency` and `mortality` (a rate per unit biomass) default to the
+`production_efficiency` and `mortality / biomass` of [`energy_budget`](@ref). With `net_flows`,
+two living compartments that eat each other interact through the net flow between them. External
+flows only enter through the budget.
+
+[`normalize_diagonal`](@ref) turns `J` into the matrix of Neutel & Thorne (2014), whose
+[`spectral_abscissa`](@ref) is the fraction of the maximum self-damping the web needs to be
+stable.
+
+de Ruiter, P. C., Neutel, A.-M. & Moore, J. C. Energetics, patterns of interaction strengths, and
+stability in real ecosystems. Science 269, 1257–1260 (1995).
+
+Neutel, A.-M. & Thorne, M. A. S. Interaction strengths in balanced carbon cycles and the absence of
+a relation between ecosystem complexity and stability. Ecol. Lett. 17, 651–661 (2014).
+"""
+function community_matrix(
+        net::FlowNetwork, biomass::AbstractVector{<:Real}; efficiency, production_efficiency = nothing,
+        mortality = nothing, net_flows::Bool = true,
+    )
+    n = length(net.inputs)
+    length(biomass) == n || throw(DimensionMismatch("biomass must have length $n"))
+    all(>(0), biomass) || throw(ArgumentError("biomass must be positive"))
+    x = float.(biomass)
+    budget = energy_budget(net; efficiency)
+    a = compartment_values(efficiency, n, "efficiency")
+    p = production_efficiency === nothing ? budget.production_efficiency :
+        compartment_values(production_efficiency, n, "production_efficiency")
+    m = mortality === nothing ? budget.mortality ./ x : compartment_values(mortality, n, "mortality")
+    F, L = net.flows, net.living
+    J = zeros(n, n)
+    for i in 1:n, j in 1:n
+        (i == j || !L[j]) && continue
+        if L[i]
+            f = net_flows ? max(F[i, j] - F[j, i], 0.0) : F[i, j]
+            f > 0 || continue
+            J[i, j] -= f / x[j]
+            J[j, i] += a[j] * p[j] * f / x[i]
+        elseif F[i, j] > 0
+            J[j, i] += a[j] * p[j] * F[i, j] / x[i]
+        end
+    end
+    to_dead = [sum(F[k, d] for d in 1:n if !L[d]; init = 0.0) for k in 1:n]
+    for d in 1:n, c in 1:n
+        (L[d] || c == d) && continue
+        egestion = sum(
+            (1 - a[k]) * F[c, k] * F[k, d] / to_dead[k] for k in 1:n if L[k] && F[c, k] > 0 && to_dead[k] > 0;
+            init = 0.0
+        )
+        J[d, c] = (F[c, d] - (L[c] ? F[d, c] : 0.0) + egestion) / x[c]
+    end
+    for i in 1:n
+        J[i, i] = L[i] ? -m[i] :
+            -(sum(a[k] * F[i, k] for k in 1:n if L[k]; init = 0.0) + sum(F[i, k] for k in 1:n if !L[k]; init = 0.0)) / x[i]
+    end
+    return J
+end
+
+"""
+    normalize_diagonal(J, living)
+
+The community matrix `J` with each row divided by the magnitude of its diagonal entry, and the
+diagonal set to 0 for the `living` compartments (a `Bool` per row) and -1 for the others (Neutel &
+Thorne 2014). Neutel & Thorne read its [`spectral_abscissa`](@ref), `λd`, as the fraction of the
+self-damping on the diagonal of `J` that the living compartments need for the web to be stable:
+smaller values mean more stable webs, and `λd > 1` means the web needs more self-damping than
+its non-predatory mortality gives. The matrix is dimensionless, so `λd` does not depend on the
+time unit of the flows. Throws an
+`ArgumentError` when a diagonal entry is not negative, as for a compartment whose non-predatory
+mortality in [`energy_budget`](@ref) is not positive.
+
+```julia
+J = community_matrix(net, x; efficiency)
+λd = spectral_abscissa(normalize_diagonal(J, net.living))
+```
+"""
+function normalize_diagonal(J::AbstractMatrix{<:Real}, living::AbstractVector{Bool})
+    n = LinearAlgebra.checksquare(J)
+    length(living) == n || throw(DimensionMismatch("living must have length $n"))
+    d = diag(J)
+    all(<(0), d) || throw(ArgumentError("rows $(findall(>=(0), d)) have a diagonal that is not negative"))
+    N = J ./ abs.(d)
+    for i in 1:n
+        N[i, i] = living[i] ? 0.0 : -1.0
+    end
+    return N
+end
