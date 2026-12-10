@@ -20,11 +20,11 @@ end
 # The share D[i, j] of prey i's production taken by predator j, without cannibalism
 function production_shares(web, shares)
     S = size(web, 1)
-    eats(pred, prey) = pred != prey && web[prey, pred] != 0
+    eats = eats_matrix(web)
     if shares === :equal
         D = zeros(S, S)
         for i in 1:S
-            predators = [j for j in 1:S if eats(j, i)]
+            predators = findall(view(eats, :, i))
             isempty(predators) || (D[i, predators] .= 1 / length(predators))
         end
         return D
@@ -32,7 +32,7 @@ function production_shares(web, shares)
     shares isa AbstractMatrix || throw(ArgumentError("shares must be :equal or a matrix, given $shares"))
     size(shares) == (S, S) || throw(DimensionMismatch("shares must be $S×$S, got $(size(shares))"))
     all(>=(0), shares) || throw(ArgumentError("shares must be non-negative"))
-    all(shares[i, j] == 0 || eats(j, i) for i in 1:S, j in 1:S) ||
+    all(shares[i, j] == 0 || eats[j, i] for i in 1:S, j in 1:S) ||
         throw(ArgumentError("shares must be zero except on feeding links"))
     all(<=(1 + 1.0e-12), sum(shares; dims = 2)) ||
         throw(ArgumentError("each prey's shares must sum to at most 1"))
@@ -95,10 +95,10 @@ function steady_state_biomass(
     end
     length(τ) == S || throw(DimensionMismatch("turnover must have length $S"))
     all(>(0), τ) || throw(ArgumentError("turnover must be positive"))
-    basal = Set(j for j in 1:S if !any(i != j && web[i, j] != 0 for i in 1:S))
+    basal = eats_nothing(eats_matrix(web))
     production = basal_production isa Real ? fill(float(basal_production), S) : float.(basal_production)
     length(production) == S || throw(DimensionMismatch("basal_production must have length $S"))
-    Pb = [j in basal ? production[j] : 0.0 for j in 1:S]
+    Pb = [basal[j] ? production[j] : 0.0 for j in 1:S]
     D = production_shares(web, shares)
     P = (I - Diagonal(TE) * D') \ Pb
     x = P ./ τ

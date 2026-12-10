@@ -33,7 +33,7 @@ function trophic_layout(
     length(levels) == S || throw(DimensionMismatch("levels must have length $S"))
     groups === nothing || length(groups) == S || throw(DimensionMismatch("groups must have length $S"))
     bands = trophic_bands(levels, band)
-    neighbours = [[j for j in 1:S if j != i && (web[i, j] != 0 || web[j, i] != 0)] for i in 1:S]
+    neighbours = undirected_neighbours(web)
     x = zeros(S)
     if groups !== nothing
         # start with each band ordered by group, in order of first appearance

@@ -80,12 +80,6 @@ for the others. The four-species diamond, two consumers sharing a prey and a pre
 """
 motif_name(id::Integer) = get(STOUFFER_NAMES, Int(id), "M$id")
 
-# predator -> prey adjacency without cannibalism: A[i, j] when species i eats species j
-function eats_matrix(web::AbstractMatrix)
-    S = LinearAlgebra.checksquare(web)
-    return [i != j && web[j, i] != 0 for i in 1:S, j in 1:S]
-end
-
 # Grow `members` by species from `extension` until it has `k`, calling `visit` on each full set.
 # `covered[u]` counts how many members `u` is or is next to; exclusive neighbours of a new species
 # are those above `root` with no count (Wernicke 2006).
@@ -113,7 +107,7 @@ end
 # algorithm of Wernicke (2006). `members` is reused between calls.
 function each_connected_subset(visit, A::AbstractMatrix{Bool}, k::Int)
     S = size(A, 1)
-    neighbours = [[u for u in 1:S if u != v && (A[v, u] || A[u, v])] for v in 1:S]
+    neighbours = undirected_neighbours(A)
     members = Int[]
     covered = zeros(Int, S)
     for v in 1:S
