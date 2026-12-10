@@ -172,6 +172,8 @@ end
     @test filesize(path) > 0
     fig = CairoMakie.Figure()
     @test loopplot!(CairoMakie.Axis(fig[1, 1]), web, loops[1:0]) isa CairoMakie.Axis
+    # one marker size per species
+    @test loopplot(web, loops; markersize = range(8, 20; length = 12))[1] isa CairoMakie.Figure
     @test_throws ArgumentError loopplot(web, [(species = [1, 13], links = [(1, 13), (13, 1)], length = 2, sign = -1, weight = 1.0)])
     # arrows move to the right of their direction
     ext = Base.get_extension(FoodWebs, :FoodWebsMakieExt)

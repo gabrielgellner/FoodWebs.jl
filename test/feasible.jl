@@ -377,3 +377,25 @@ end
     @test_throws DimensionMismatch logdensity(prior, fc, θ[2:end])
     @test CommunityPrior(; interaction = Exponential(1.0), gain = Exponential(2.0)).gain == Exponential(2.0)
 end
+
+@testset "extension hints" begin
+    # without the weak dependencies, calling an extension function names the package to load
+    script = """
+    using FoodWebs
+    fc = FeasibleCommunities(food_chain_network(3), [3.0, 2.0, 1.0]; efficiency = 0.5, bounds = (0.0, 5.0))
+    for f in (() -> isempty(fc), () -> sample_communities(fc), () -> foodwebplot(fc.eats), () -> type2_problem(1, 2, 3))
+        try
+            f()
+        catch err
+            println(sprint(showerror, err))
+        end
+    end
+    """
+    out = read(`$(Base.julia_cmd()) --startup-file=no --project=$(pkgdir(FoodWebs)) -e $script`, String)
+    @test contains(out, "isempty(::FeasibleCommunities) needs a package extension; enable it with `using PolytopeSamplers`")
+    @test contains(out, "sample_communities needs a package extension; enable it with `using PolytopeSamplers`")
+    @test contains(out, "foodwebplot needs a package extension; enable it with a Makie backend")
+    @test contains(out, "type2_problem needs a package extension; enable it with `using SciMLBase`")
+    # a function outside the extensions gets no hint
+    @test sprint(FoodWebs.extension_hint, MethodError(trophic_layout, ("web",)), Any[String], []) == ""
+end

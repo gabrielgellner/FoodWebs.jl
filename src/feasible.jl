@@ -810,3 +810,15 @@ magnitudes exceed the bounds. `per_capita_bounds` bound the interactions on the 
 rates and do not depend on `x`.
 """
 function feasible_growth_rates end
+
+"""
+    isempty(fc::FeasibleCommunities; kwargs...)
+
+Whether the polytope of `fc` has no point, by a linear program through PolytopeSamplers.jl (load
+it to enable this method). The keywords go to PolytopeSamplers' `isempty`.
+"""
+Base.isempty(fc::FeasibleCommunities; kwargs...) = polytope_isempty(fc; kwargs...)
+# the extension adds the method for FeasibleCommunities
+polytope_isempty(fc; kwargs...) = error(
+    "isempty(::FeasibleCommunities) needs a package extension; enable it with `using PolytopeSamplers`."
+)

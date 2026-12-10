@@ -203,16 +203,19 @@ function FoodWebs.loopplot!(
     markersize = something(markersize, default_markersize(S))
     foodwebplot!(ax, web; levels, layout, markersize, edgealpha, kwargs...)
     isempty(loops) && return ax
+    sizes = markersize isa AbstractVector ? markersize : fill(markersize, S)
     wmax = maximum(l -> l.weight, loops)
     # the lightest loops first, so the heaviest is drawn on top
     for k in reverse(eachindex(loops))
         loop = loops[k]
         a = [Point2f(layout[i]) for (i, _) in loop.links]
         b = [Point2f(layout[j]) for (_, j) in loop.links]
-        r = fill(markersize / 2 + 2, length(a))
+        # each arrow stops short of the markers at its two ends
+        ra = [sizes[i] / 2 + 2 for (i, _) in loop.links]
+        rb = [sizes[j] / 2 + 2 for (_, j) in loop.links]
         offset = spacing * k
         geometry = lift(ax.scene.viewport, ax.finallimits) do viewport, limits
-            offset_arrow_geometry(a, b, r, r, Vec2f(viewport.widths ./ limits.widths), offset)
+            offset_arrow_geometry(a, b, ra, rb, Vec2f(viewport.widths ./ limits.widths), offset)
         end
         width = max(linewidth * loop.weight / wmax, 0.75)
         arrows2d!(

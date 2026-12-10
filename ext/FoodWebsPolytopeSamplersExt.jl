@@ -13,12 +13,7 @@ function PolytopeSamplers.Polytope(fc::FeasibleCommunities)
     return Polytope(P.lower, P.upper; P.A, P.b, P.C, P.d)
 end
 
-"""
-    isempty(fc::FeasibleCommunities; kwargs...)
-
-Whether the polytope of `fc` has no point, by a linear program through PolytopeSamplers.jl.
-"""
-Base.isempty(fc::FeasibleCommunities; kwargs...) = isempty(Polytope(fc); kwargs...)
+FoodWebs.polytope_isempty(fc::FeasibleCommunities; kwargs...) = isempty(Polytope(fc); kwargs...)
 
 # The log density of a prior and its gradient on the sampled coordinates φ, with θ = scale .* φ,
 # without the feasibility check of `logdensity`, as the sampler only proposes points of the

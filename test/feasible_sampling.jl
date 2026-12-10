@@ -254,3 +254,12 @@ end
         @test vec(mean(a.points; dims = 2)) ≈ vec(mean(b.points; dims = 2)) rtol = 0.05
     end
 end
+
+@testset "no extension hint once PolytopeSamplers is loaded" begin
+    err = try
+        sample_communities("not a polytope")
+    catch e
+        e
+    end
+    @test err isa MethodError && !contains(sprint(showerror, err), "package extension")
+end
