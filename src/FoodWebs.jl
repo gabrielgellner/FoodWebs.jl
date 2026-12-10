@@ -30,7 +30,7 @@ include("loops.jl")
 export feeding_loops, heaviest_loop, loop_mask, loop_membership, loopplot, loopplot!, min_self_regulation
 
 include("dynamics.jl")
-export amplification_envelope, lotka_volterra_dynamics, lotka_volterra_problem, max_amplification, pulse_response, return_time
+export amplification_envelope, lotka_volterra, lotka_volterra_dynamics, lotka_volterra_problem, max_amplification, pulse_response, return_time
 
 include("utils.jl")
 export connectance, trophic_incoherence, trophic_levels

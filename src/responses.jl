@@ -332,4 +332,3 @@ Integrate the model `m` from `x0` over `tspan` with the SciML solver `alg`, with
 enable this method).
 """
 function response_dynamics end
-

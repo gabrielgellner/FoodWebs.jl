@@ -107,6 +107,11 @@ function FoodWebs.lotka_volterra_dynamics(
     problem(start) = lotka_volterra_problem(A, r, start, tspan, collect(start .> 0))
     return integrate_with_extinctions(alg, problem, per_capita, x0, tspan, extinction_threshold; kwargs...)
 end
+function FoodWebs.lotka_volterra(args...; kwargs...)
+    Base.depwarn("`lotka_volterra` is deprecated, use `lotka_volterra_dynamics` instead.", :lotka_volterra)
+    return lotka_volterra_dynamics(args...; kwargs...)
+end
+
 function FoodWebs.lotka_volterra_dynamics(alg, community::NamedTuple, x0::AbstractVector, tspan; kwargs...)
     return lotka_volterra_dynamics(alg, community.A, community.r, x0, tspan; kwargs...)
 end

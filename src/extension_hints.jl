@@ -11,7 +11,7 @@ const EXTENSIONS = (
     (
         name = :FoodWebsSciMLBaseExt, load = "`using SciMLBase` and a solver package such as OrdinaryDiffEqTsit5",
         functions = (
-            lotka_volterra_problem, lotka_volterra_dynamics, pulse_response, type2_problem, type2_dynamics,
+            lotka_volterra, lotka_volterra_problem, lotka_volterra_dynamics, pulse_response, type2_problem, type2_dynamics,
             response_problem, response_dynamics,
         ),
     ),

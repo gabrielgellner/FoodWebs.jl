@@ -120,9 +120,9 @@ function community_matrix(m::TypeIIModel, x::AbstractVector = m.x)
     S = length(m.x)
     length(x) == S || throw(DimensionMismatch("x has length $(length(x)), the model has $S species"))
     present = trues(S)
-    T = promote_type(eltype(m.x), float(eltype(x)))
-    G = type2_per_capita_jacobian!(zeros(T, S, S), x, m, present)
-    g = type2_per_capita!(zeros(T, S), x, m, present)
+    z = zero(eltype(m.x)) * zero(float(eltype(x)))
+    G = type2_per_capita_jacobian!(fill(z, S, S), x, m, present)
+    g = type2_per_capita!(fill(z, S), x, m, present)
     return Diagonal(g) + Diagonal(x) * G
 end
 
@@ -138,10 +138,11 @@ generalized models (Gross et al. 2009) that is 1 in Lotka–Volterra models.
 Gross, T., Rudolf, L., Levin, S. A. & Dieckmann, U. Generalized models reveal stabilizing factors
 in food webs. Science 325, 747–750 (2009).
 """
-function handling_fractions(m::TypeIIModel, x::AbstractVector = m.x)
+function handling_fractions(m::TypeIIModel, x::AbstractVector)
     length(x) == length(m.x) || throw(DimensionMismatch("x has length $(length(x)), the model has $(length(m.x)) species"))
     return 1 .- 1 ./ denominators(m, x, trues(length(m.x)))
 end
+handling_fractions(m::TypeIIModel) = handling_fractions(m, m.x)
 
 # One value per species from a number or a vector
 per_species(v::Real, S, name) = fill(float(v), S)

@@ -86,8 +86,13 @@ species went extinct (`Inf` for survivors); `retcode`, the solver's return code;
 """
 function lotka_volterra_dynamics end
 
-# the name before lotka_volterra_dynamics, which matches lotka_volterra_problem and type2_dynamics
-Base.@deprecate lotka_volterra(args...; kwargs...) lotka_volterra_dynamics(args...; kwargs...)
+"""
+    lotka_volterra(args...; kwargs...)
+
+The name of [`lotka_volterra_dynamics`](@ref) before it matched `lotka_volterra_problem` and
+`type2_dynamics`; deprecated.
+"""
+function lotka_volterra end
 
 """
     pulse_response(alg, A, r, x̂, δ, times; kwargs...)

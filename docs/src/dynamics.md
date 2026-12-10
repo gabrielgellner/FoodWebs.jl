@@ -129,6 +129,7 @@ amplification_envelope
 max_amplification
 lotka_volterra_problem
 lotka_volterra_dynamics
+lotka_volterra
 pulse_response
 ```
 
@@ -136,7 +137,7 @@ pulse_response
 TypeIIModel
 type2_model
 community_matrix(::TypeIIModel)
-handling_fractions(::TypeIIModel)
+handling_fractions(::TypeIIModel, ::AbstractVector)
 type2_problem
 type2_dynamics
 ```
