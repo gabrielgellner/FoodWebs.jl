@@ -181,6 +181,22 @@ end
     loop = FeasibleCommunities(Bool[0 1; 1 0], ones(2); self_regulation = :none)
     @test !isbounded(loop)
     @test_throws ArgumentError sample_communities(Xoshiro(47), loop, CommunityPrior(; loss = ExponentialTilt(-1.0)))
+    @test_throws ArgumentError sample_communities(
+        Xoshiro(47), loop, CommunityPrior(; growth = (basal = nothing, consumer = ExponentialTilt(-1.0)))
+    )
+end
+
+@testset "growth priors by role" begin
+    web = niche_network(Xoshiro(601), 12, 0.15; basal_paths = true)
+    fc = FeasibleCommunities(web, ones(12); efficiency = (0.0, 0.5), bounds = (0.0, 5.0))
+    prior = CommunityPrior(; growth = (basal = Uniform(0, 5), consumer = Uniform(-1, 0)))
+    res = sample_communities(Xoshiro(48), fc, prior; target_ess = 20)
+    growth = [c.kind === :growth for c in coordinates(fc)]
+    basal = [c.i in basal_species(web) for c in coordinates(fc)]
+    r = res.points[growth .& basal, :]
+    @test !isempty(r) && all(-1.0e-9 .<= r .<= 5 + 1.0e-9)
+    r = res.points[growth .& .!basal, :]
+    @test !isempty(r) && all(-1 - 1.0e-9 .<= r .<= 1.0e-9)
 end
 
 @testset "sampling in per capita coordinates" begin

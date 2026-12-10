@@ -62,9 +62,9 @@ end
 
 # Tilts that do not decrease must have a bounded polytope to normalize
 function check_tilts(prior::CommunityPrior, fc::FeasibleCommunities)
-    tilts = [prior.loss, prior.gain, prior.self_regulation, prior.growth]
-    prior.growth isa NamedTuple && append!(tilts, values(prior.growth))
-    any(d -> d isa ExponentialTilt && any(<=(0), d.rate), tilts) && !isbounded(fc) &&
+    growth = prior.growth isa NamedTuple ? values(prior.growth) : (prior.growth,)
+    priors = (prior.loss, prior.gain, prior.self_regulation, growth...)
+    any(d -> d isa ExponentialTilt && any(<=(0), d.rate), priors) && !isbounded(fc) &&
         throw(ArgumentError("an ExponentialTilt with rate ≤ 0 does not normalize on an unbounded polytope"))
     return nothing
 end
