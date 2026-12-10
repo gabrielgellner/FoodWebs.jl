@@ -31,33 +31,13 @@ function feeding_loops(
         (:species, :links, :length, :sign, :weight),
         Tuple{Vector{Int}, Vector{Tuple{Int, Int}}, Int, Int, Float64},
     }[]
-    path = Int[]
-    onpath = falses(S)
-    # depth-first search from each start s through species above s only, so that each cycle is
-    # found once, from its lowest species
-    function extend!(s, v)
-        for w in out[v]
-            if w == s
-                k = length(path)
-                k >= min_length && push!(loops, make_loop(J, path))
-                length(loops) > limit &&
-                    throw(ArgumentError("more than $limit loops up to length $max_length; lower max_length or raise limit"))
-            elseif w > s && !onpath[w] && length(path) < max_length
-                push!(path, w)
-                onpath[w] = true
-                extend!(s, w)
-                onpath[w] = false
-                pop!(path)
-            end
-        end
-        return nothing
-    end
+    search = (; J, out, path = Int[], onpath = falses(S), min_length, max_length, limit)
     for s in 1:S
-        push!(path, s)
-        onpath[s] = true
-        extend!(s, s)
-        onpath[s] = false
-        pop!(path)
+        push!(search.path, s)
+        search.onpath[s] = true
+        collect_loops!(loops, search, s, s)
+        search.onpath[s] = false
+        pop!(search.path)
     end
     sort!(loops; by = l -> l.weight, rev = true)
     both_directions && return loops
@@ -70,6 +50,27 @@ function feeding_loops(
         push!(seen, key)
         return true
     end
+end
+
+# Depth-first search from start s through species above s only, so that each loop is found once,
+# from its lowest species, pushing each loop of `search.min_length` to `search.max_length` species
+# that closes the path ending at v
+function collect_loops!(loops, search, s, v)
+    (; J, out, path, onpath, min_length, max_length, limit) = search
+    for w in out[v]
+        if w == s
+            length(path) >= min_length && push!(loops, make_loop(J, path))
+            length(loops) > limit &&
+                throw(ArgumentError("more than $limit loops up to length $max_length; lower max_length or raise limit"))
+        elseif w > s && !onpath[w] && length(path) < max_length
+            push!(path, w)
+            onpath[w] = true
+            collect_loops!(loops, search, s, w)
+            onpath[w] = false
+            pop!(path)
+        end
+    end
+    return nothing
 end
 
 function make_loop(J, path)
@@ -103,55 +104,70 @@ function heaviest_loop(J::AbstractMatrix; min_length::Integer = 3, max_length::I
         throw(ArgumentError("need 2 ≤ min_length ≤ max_length, got min_length = $min_length and max_length = $max_length"))
     out = [[j for j in 1:S if j != i && J[i, j] != 0] for i in 1:S]
     any(!isempty, out) || return nothing
-    logw = [J[i, j] == 0 ? -Inf : log(abs(J[i, j])) for i in 1:S, j in 1:S]
+    logw = Float64[J[i, j] == 0 ? -Inf : log(abs(J[i, j])) for i in 1:S, j in 1:S]
     bound, cycle = max_mean_cycle(logw, out)
     if cycle !== nothing && min_length <= length(cycle) <= max_length
-        k = argmin(cycle)
-        return make_loop(J, [cycle[k:end]; cycle[1:(k - 1)]])
+        start = argmin(cycle)
+        return make_loop(J, [cycle[start:end]; cycle[1:(start - 1)]])
     end
     # no loop within the lengths beats Karp's loop, so a loop within rounding of it is the heaviest
     reached = bound - 1.0e-12 * max(1, abs(bound))
     top = maximum(logw[i, j] for i in 1:S for j in out[i])
-    # Refs, since the closure below updates them
-    best = Ref(-Inf)
-    heaviest = Int[]
-    path = Int[]
-    onpath = falses(S)
-    # P is the sum of the log entries along the path so far
-    function extend!(s, v, P)
-        for w in out[v]
-            best[] >= reached && return nothing
-            if w == s
-                k = length(path)
-                if k >= min_length && (P + logw[v, s]) / k > best[]
-                    best[] = (P + logw[v, s]) / k
-                    copy!(heaviest, path)
-                end
-            elseif w > s && !onpath[w] && length(path) < max_length
-                Q = P + logw[v, w]
-                # the best mean log weight of a loop through this path closing after k steps is
-                # at most (Q + (k - q) top) / k, which is monotone in k
-                q = length(path)
-                kmin = max(q + 1, min_length)
-                max((Q + (kmin - q) * top) / kmin, (Q + (max_length - q) * top) / max_length) <= best[] && continue
-                push!(path, w)
-                onpath[w] = true
-                extend!(s, w, Q)
-                onpath[w] = false
-                pop!(path)
-            end
-        end
-        return nothing
-    end
+    search = HeaviestLoopSearch(logw, out, min_length, max_length, top, reached, -Inf, Int[], Int[], falses(S))
     for s in 1:S
-        best[] >= reached && break
-        push!(path, s)
-        onpath[s] = true
-        extend!(s, s, 0.0)
-        onpath[s] = false
-        pop!(path)
+        search.best >= reached && break
+        push!(search.path, s)
+        search.onpath[s] = true
+        heaviest_from!(search, s, s, 0.0)
+        search.onpath[s] = false
+        pop!(search.path)
     end
+    heaviest = search.heaviest
     return isempty(heaviest) ? nothing : make_loop(J, heaviest)
+end
+
+# The depth-first search of heaviest_loop: the log entries, the species each one affects, the
+# length limits, the largest log entry, the weight at which the search stops, the best mean log
+# weight found and its loop, and the path being extended
+mutable struct HeaviestLoopSearch{M <: AbstractMatrix{Float64}}
+    const logw::M
+    const out::Vector{Vector{Int}}
+    const min_length::Int
+    const max_length::Int
+    const top::Float64
+    const reached::Float64
+    best::Float64
+    const heaviest::Vector{Int}
+    const path::Vector{Int}
+    const onpath::BitVector
+end
+
+# Extend the path ending at v from start s, with P the sum of the log entries along it
+function heaviest_from!(search::HeaviestLoopSearch, s, v, P)
+    (; logw, out, min_length, max_length, top, reached, heaviest, path, onpath) = search
+    for w in out[v]
+        search.best >= reached && return nothing
+        if w == s
+            k = length(path)
+            if k >= min_length && (P + logw[v, s]) / k > search.best
+                search.best = (P + logw[v, s]) / k
+                copy!(heaviest, path)
+            end
+        elseif w > s && !onpath[w] && length(path) < max_length
+            Q = P + logw[v, w]
+            # the best mean log weight of a loop through this path closing after k steps is at
+            # most (Q + (k - q) top) / k, which is monotone in k
+            q = length(path)
+            kmin = max(q + 1, min_length)
+            max((Q + (kmin - q) * top) / kmin, (Q + (max_length - q) * top) / max_length) <= search.best && continue
+            push!(path, w)
+            onpath[w] = true
+            heaviest_from!(search, s, w, Q)
+            onpath[w] = false
+            pop!(path)
+        end
+    end
+    return nothing
 end
 
 # The largest mean weight of a cycle of the digraph with edges `out` and weights `w`, and a cycle

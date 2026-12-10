@@ -31,6 +31,11 @@ end
         M = exp10.(6 .* rand(rng, 40) .- 3)
         ratio = RatioHandling(; b = 0.3)
         web = diet_breadth_network(M; handling = ratio, a = 0.01, ai = 0.5, aj = 0.2)
+        # Float32 masses give the same diets, through ranked resources of one concrete type
+        @test diet_breadth_network(Float32.(M); handling = ratio, a = 0.01, ai = 0.5, aj = 0.2) ==
+            diet_breadth_network(Float64.(Float32.(M)); handling = ratio, a = 0.01, ai = 0.5, aj = 0.2)
+        args = (Float32.(M), ratio, 0.5, 0.2, Float32.(M), Float32.(M), trues(40))
+        @test isconcretetype(Base.infer_return_type(FoodWebs.rank_resources, typeof(args)))
         # diets are intervals of the resources ordered by mass, below b M_j
         order = sortperm(M)
         for j in 1:40

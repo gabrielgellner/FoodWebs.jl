@@ -45,7 +45,8 @@ function FoodWeb(
 end
 
 Base.size(fw::FoodWeb) = size(fw.web)
-Base.getindex(fw::FoodWeb, i::Int, j::Int) = fw.web[i, j]
+Base.IndexStyle(::Type{FoodWeb}) = IndexLinear()
+Base.getindex(fw::FoodWeb, i::Int) = fw.web.links[i]
 
 function Base.show(io::IO, ::MIME"text/plain", fw::FoodWeb)
     title = isempty(fw.name) ? "FoodWeb" : "FoodWeb \"$(fw.name)\""

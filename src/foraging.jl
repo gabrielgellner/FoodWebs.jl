@@ -116,16 +116,16 @@ function body_masses(fw::FoodWeb)
 end
 
 # For each consumer, the resources it can handle in order of profitability (ties to the lower
-# index), with their encounter rates over `a`, energy contents and handling times. Empty for
-# species that do not eat.
+# index), with their encounter rates over `a`, energy contents and handling times, in Float64
+# whatever the types of the masses. Empty for species that do not eat.
 function rank_resources(M, handling, ai, aj, E, N, consumers)
     S = length(M)
     return map(1:S) do j
         consumers[j] || return (; index = Int[], λ = Float64[], E = Float64[], H = Float64[])
-        H = [handling_time(handling, M[i], M[j]) for i in 1:S]
+        H = Float64[handling_time(handling, M[i], M[j]) for i in 1:S]
         index = [i for i in 1:S if isfinite(H[i])]
         sort!(index; by = i -> E[i] / H[i], rev = true, alg = Base.Sort.DEFAULT_STABLE)
-        (; index, λ = [M[i]^ai * M[j]^aj * N[i] for i in index], E = E[index], H = H[index])
+        (; index, λ = Float64[M[i]^ai * M[j]^aj * N[i] for i in index], E = Float64[E[i] for i in index], H = H[index])
     end
 end
 
@@ -193,10 +193,25 @@ function fit_diet_breadth(
     starts > 0 || throw(ArgumentError("starts must be positive, given $starts"))
     L = count(observed)
     L > 0 || throw(ArgumentError("the web has no links"))
-    # ai, aj, then log10 b or hi, hj; the boxes for random starts
-    box = handling === :ratio ? [(-1.0, 1.0), (-1.0, 1.0), (-1.0, 1.0)] :
-        [(-1.0, 1.0), (-1.0, 1.0), (-1.0, 2.0), (-1.0, 1.0)]
-    model(θ) = handling === :ratio ? RatioHandling(; b = exp10(θ[3])) : PowerHandling(; hi = θ[3], hj = θ[4])
+    # ai, aj, then log10 b or hi, hj; the boxes for random starts. Each handling type gets its
+    # own search, so the search itself is type stable.
+    return if handling === :ratio
+        climb_diet_breadth(
+            rng, observed, M, θ -> RatioHandling(; b = exp10(θ[3])), [(-1.0, 1.0), (-1.0, 1.0), (-1.0, 1.0)],
+            consumers, ni, starts, steps
+        )
+    else
+        climb_diet_breadth(
+            rng, observed, M, θ -> PowerHandling(; hi = θ[3], hj = θ[4]),
+            [(-1.0, 1.0), (-1.0, 1.0), (-1.0, 2.0), (-1.0, 1.0)], consumers, ni, starts, steps
+        )
+    end
+end
+
+# Hill climbing of the diet breadth model's fraction correct, with handling `model(θ)` for the
+# parameters θ = (ai, aj, handling parameters…) started uniformly in `box`
+function climb_diet_breadth(rng, observed, M, model, box, consumers, ni, starts, steps)
+    L = count(observed)
     function evaluate(θ)
         kw = (; handling = model(θ), ai = θ[1], aj = θ[2], ni, consumers)
         ranked = rank_resources(M, kw.handling, kw.ai, kw.aj, M, M .^ ni, consumers)
