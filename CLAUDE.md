@@ -67,6 +67,8 @@ predictions. The research code in
   heaviest loop by pruned search, the species and entries of loops, the minimum self-regulation
   for stability, and `loopplot` (Makie extension).
 - `src/elliptic_law.jl`: elliptic-law predictions and off-diagonal pair utilities.
+- `src/extension_hints.jl`: error hints naming the package to load when an extension function
+  is called before its weak dependency.
 - `test/`: one test file per source file, each testset with its own seeded `Xoshiro`.
 - `validation/`: checks against other packages that the tests do not depend on, each with its
   own environment; `end_models.jl` compares the niche and cascade models with

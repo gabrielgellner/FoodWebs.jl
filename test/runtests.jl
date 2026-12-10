@@ -8,7 +8,10 @@ using ExplicitImports: test_explicit_imports
         Aqua.test_all(FoodWebs)
     end
     @testset "ExplicitImports" begin
-        test_explicit_imports(FoodWebs)
+        # error hints for the extension functions have no public API
+        test_explicit_imports(
+            FoodWebs; all_qualified_accesses_are_public = (; ignore = (:Experimental, :register_error_hint))
+        )
     end
     include("topology.jl")
     include("utils.jl")

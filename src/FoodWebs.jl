@@ -100,4 +100,6 @@ export eigenplot, eigenplot!, elliptic_law
 export offdiag_pairs, offdiag_pairs_nz, shuffle_pairs
 public EllipticLaw
 
+include("extension_hints.jl")
+
 end
