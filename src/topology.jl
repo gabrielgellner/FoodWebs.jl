@@ -167,8 +167,9 @@ function generalized_cascade_network(
     check_pairwise_connectance(S, C)
     β = (S - 1) / (2C * S) - 1
     return accept_web(S, C, tol, maxiter, basal_paths) do
-        # drawing x per pair instead would marginalize to the plain cascade model
-        x = rand(rng, Beta(1, β), S)
+        # drawing x per pair instead would marginalize to the plain cascade model; at the
+        # largest connectance β = 0 and Beta(1, β) tends to a point mass at 1
+        x = β > 0 ? rand(rng, Beta(1, β), S) : ones(S)
         adj = zeros(Bool, S, S)
         for i in 1:(S - 1), j in (i + 1):S
             if rand(rng) < x[j]
