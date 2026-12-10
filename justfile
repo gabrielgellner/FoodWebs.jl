@@ -38,12 +38,14 @@ alias check := ci
 
 # Build the documentation to docs/build (open docs/build/index.html)
 docs:
-    {{ julia }} --project=docs -e 'using Pkg; Pkg.instantiate()'
+    # resolve first, so the manifest picks up new dependencies of the local FoodWebs
+    {{ julia }} --project=docs -e 'using Pkg; Pkg.resolve(); Pkg.instantiate()'
     {{ julia }} --project=docs docs/make.jl
 
 # Render the Quarto notes in gallery/ (the bundled food webs, random community matrices and feasible communities)
 gallery:
-    {{ julia }} --project=gallery -e 'using Pkg; Pkg.instantiate()'
+    # resolve first, so the manifest picks up new dependencies of the local FoodWebs
+    {{ julia }} --project=gallery -e 'using Pkg; Pkg.resolve(); Pkg.instantiate()'
     quarto render gallery/webs.qmd
     quarto render gallery/spectra.qmd
     quarto render gallery/equilibria.qmd

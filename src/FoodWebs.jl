@@ -7,6 +7,7 @@ using LinearAlgebra: Diagonal, Hermitian, I, LinearAlgebra, diag, diagind, diagm
 using Random: AbstractRNG, Random
 using SpecialFunctions: gamma
 using Statistics: cov, mean, quantile, std
+using PrecompileTools: PrecompileTools
 using TOML: TOML
 
 include("topology.jl")
@@ -101,5 +102,6 @@ export offdiag_pairs, offdiag_pairs_nz, shuffle_pairs
 public EllipticLaw
 
 include("extension_hints.jl")
+include("precompile.jl")
 
 end

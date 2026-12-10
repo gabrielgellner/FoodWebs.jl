@@ -1,12 +1,16 @@
 name = "FoodWebs"
 uuid = "6d07a039-1ac1-577b-a10e-abe3f3d3fc7d"
-authors = ["Gabriel Gellner <gabrielgellner@gmail.com>"]
 version = "0.13.0"
+authors = ["Gabriel Gellner <gabrielgellner@gmail.com>"]
+
+[workspace]
+projects = ["test"]
 
 [deps]
 Distributions = "31c24e10-a181-5473-b8eb-7969acd0382f"
 Graphs = "86223c79-3864-5bf0-83f7-82e725a168b6"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+PrecompileTools = "aea7be01-6a6a-4083-8856-8a6e6704d82a"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 SpecialFunctions = "276daf66-3868-5448-9aa4-cd146d93841b"
 Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
@@ -16,6 +20,9 @@ TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
 Makie = "ee78f7c6-11fb-53f2-987a-cfe4a2b5a57a"
 PolytopeSamplers = "23957194-1ca4-53c5-ae50-e0ed682cc5dc"
 SciMLBase = "0bca4576-84f4-4d90-8ffe-ffa030f20462"
+
+[sources]
+PolytopeSamplers = {rev = "v0.9.0", url = "https://github.com/gabrielgellner/PolytopeSamplers.jl"}
 
 [extensions]
 FoodWebsMakieExt = "Makie"
@@ -28,6 +35,7 @@ Graphs = "1.15"
 LinearAlgebra = "1"
 Makie = "0.24"
 PolytopeSamplers = "0.9"
+PrecompileTools = "1"
 Random = "1"
 SciMLBase = "3"
 SpecialFunctions = "2"
@@ -37,9 +45,3 @@ julia = "1.13"
 
 [extras]
 PolytopeSamplers = "23957194-1ca4-53c5-ae50-e0ed682cc5dc"
-
-[sources]
-PolytopeSamplers = {url = "https://github.com/gabrielgellner/PolytopeSamplers.jl", rev = "v0.9.0"}
-
-[workspace]
-projects = ["test"]
