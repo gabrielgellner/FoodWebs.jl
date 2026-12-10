@@ -261,18 +261,25 @@ end
 # other members of `c` in both directions (a weight on the diagonal moves with `v`), and the
 # expected weight by `γ/W [so_v (G_in(b) − G_in(a) + si_v) + si_v (G_out(b) − G_out(a) + so_v)]`,
 # where `G_out` and `G_in` are the groups' total out- and in-weights.
-mutable struct ModularityState{M <: AbstractMatrix{Float64}}
-    const w::M
-    const total::Float64
+struct ModularityState{M <: AbstractMatrix{Float64}}
+    w::M
+    total::Float64
     # each null term t: its coefficient κ[t] and species vectors so[:, t], si[:, t]
-    const κ::Vector{Float64}
-    const so::Matrix{Float64}
-    const si::Matrix{Float64}
-    const groups::Vector{Int}
-    const members::Vector{Set{Int}}
+    κ::Vector{Float64}
+    so::Matrix{Float64}
+    si::Matrix{Float64}
+    groups::Vector{Int}
+    # each species' linked species and the weight between them in both directions
+    neighbors::Vector{Vector{Int}}
+    weights::Vector{Vector{Float64}}
+    # the members of each group, each species' index in its group's list, and the nonempty
+    # groups in increasing order
+    members::Vector{Vector{Int}}
+    position::Vector{Int}
+    occupied::Vector{Int}
     # group sums of so and si for each term
-    const Gout::Matrix{Float64}
-    const Gin::Matrix{Float64}
+    Gout::Matrix{Float64}
+    Gin::Matrix{Float64}
 end
 function ModularityState(w::AbstractMatrix{Float64}, terms, groups::AbstractVector{<:Integer}; total::Real = sum(abs, w))
     S = size(w, 1)
@@ -283,21 +290,34 @@ function ModularityState(w::AbstractMatrix{Float64}, terms, groups::AbstractVect
         so[:, t] .= outgoing
         si[:, t] .= incoming
     end
-    members = [Set{Int}() for _ in 1:S]
-    Gout, Gin = zeros(S, length(κ)), zeros(S, length(κ))
+    neighbors = [Int[] for _ in 1:S]
+    weights = [Float64[] for _ in 1:S]
+    for v in 1:S, u in 1:S
+        u != v && (w[v, u] != 0 || w[u, v] != 0) || continue
+        push!(neighbors[v], u)
+        push!(weights[v], w[v, u] + w[u, v])
+    end
+    members = [Int[] for _ in 1:S]
+    position = zeros(Int, S)
+    Gout, Gin = zeros(S, n), zeros(S, n)
     for v in 1:S
         push!(members[groups[v]], v)
+        position[v] = length(members[groups[v]])
         Gout[groups[v], :] .+= so[v, :]
         Gin[groups[v], :] .+= si[v, :]
     end
-    return ModularityState(w, float(total), κ, so, si, collect(groups), members, Gout, Gin)
+    occupied = [c for c in 1:S if !isempty(members[c])]
+    return ModularityState(w, float(total), κ, so, si, collect(groups), neighbors, weights, members, position, occupied, Gout, Gin)
 end
 
-toward(st::ModularityState, v, c) = sum((st.w[v, u] + st.w[u, v] for u in st.members[c] if u != v); init = 0.0)
 function move_gain(st::ModularityState, v, b)
     a = st.groups[v]
     a == b && return 0.0
-    links = toward(st, v, b) - toward(st, v, a)
+    links = 0.0
+    for (u, x) in zip(st.neighbors[v], st.weights[v])
+        c = st.groups[u]
+        links += c == b ? x : c == a ? -x : 0.0
+    end
     expected = 0.0
     for t in eachindex(st.κ)
         so, si = st.so[v, t], st.si[v, t]
@@ -307,8 +327,19 @@ function move_gain(st::ModularityState, v, b)
 end
 function move!(st::ModularityState, v, b)
     a = st.groups[v]
-    delete!(st.members[a], v)
-    push!(st.members[b], v)
+    a == b && return nothing
+    # take v out of a's list by moving the last member into its place
+    from = st.members[a]
+    last = pop!(from)
+    if last != v
+        from[st.position[v]] = last
+        st.position[last] = st.position[v]
+    end
+    isempty(from) && deleteat!(st.occupied, searchsortedfirst(st.occupied, a))
+    to = st.members[b]
+    isempty(to) && insert!(st.occupied, searchsortedfirst(st.occupied, b), b)
+    push!(to, v)
+    st.position[v] = length(to)
     for t in eachindex(st.κ)
         st.Gout[a, t] -= st.so[v, t]
         st.Gin[a, t] -= st.si[v, t]
@@ -320,16 +351,38 @@ function move!(st::ModularityState, v, b)
 end
 empty_group(st::ModularityState) = findfirst(isempty, st.members)
 
+# The change in Q from merging group `b` into group `a`: the weight between them less its
+# expected value, with the weight summed over the links of the smaller group
+function merge_gain(st::ModularityState, a, b)
+    small, other = length(st.members[a]) <= length(st.members[b]) ? (a, b) : (b, a)
+    links = 0.0
+    for v in st.members[small]
+        for (u, x) in zip(st.neighbors[v], st.weights[v])
+            st.groups[u] == other && (links += x)
+        end
+    end
+    expected = 0.0
+    for t in eachindex(st.κ)
+        expected += st.κ[t] * (st.Gout[a, t] * st.Gin[b, t] + st.Gout[b, t] * st.Gin[a, t])
+    end
+    return (links - expected) / st.total
+end
+function merge!(st::ModularityState, a, b)
+    while !isempty(st.members[b])
+        move!(st, last(st.members[b]), a)
+    end
+    return nothing
+end
+
 # Greedy moves of single species, in random order, to the group of a linked species (or, with
 # `new_groups`, to a new group) that raises Q most, until no move raises it
 function greedy_moves!(rng::AbstractRNG, st::ModularityState; new_groups::Bool = false)
     S = length(st.groups)
-    linked = [[u for u in 1:S if u != v && (st.w[v, u] != 0 || st.w[u, v] != 0)] for v in 1:S]
     improved = true
     while improved
         improved = false
         for v in Random.shuffle(rng, 1:S)
-            targets = unique(st.groups[u] for u in linked[v])
+            targets = unique(st.groups[u] for u in st.neighbors[v])
             if new_groups
                 c = empty_group(st)
                 c === nothing || push!(targets, c)
@@ -383,15 +436,15 @@ function annealed_groups(rng::AbstractRNG, obj; cooling::Real = 0.98, sweeps::In
     S = size(w, 1)
     total == 0 && return collect(1:S)
     st = ModularityState(Matrix{Float64}(w), obj.terms, collect(1:S); total)
-    linked = [[u for u in 1:S if u != v && (w[v, u] != 0 || w[u, v] != 0)] for v in 1:S]
     Q = partition_modularity((; w = st.w, total, terms = obj.terms, offset = 0.0), st.groups)
     best, bestQ = copy(st.groups), Q
     T = 1 / total
     while T > 1.0e-4 / total
         for _ in 1:(sweeps * S)
             v = rand(rng, 1:S)
-            b = if !isempty(linked[v]) && rand(rng) < 0.8
-                st.groups[rand(rng, linked[v])]
+            linked = st.neighbors[v]
+            b = if !isempty(linked) && rand(rng) < 0.8
+                st.groups[rand(rng, linked)]
             else
                 something(empty_group(st), st.groups[v])
             end
@@ -402,19 +455,16 @@ function annealed_groups(rng::AbstractRNG, obj; cooling::Real = 0.98, sweeps::In
             end
         end
         for _ in 1:S
-            nonempty = [c for c in 1:S if !isempty(st.members[c])]
-            length(nonempty) < 2 && break
-            a, b = rand(rng, nonempty), rand(rng, nonempty)
+            length(st.occupied) < 2 && break
+            a, b = rand(rng, st.occupied), rand(rng, st.occupied)
             a == b && continue
-            links = sum((st.w[u, v] + st.w[v, u] for u in st.members[a] for v in st.members[b]); init = 0.0)
-            expected = sum(st.κ[t] * (st.Gout[a, t] * st.Gin[b, t] + st.Gout[b, t] * st.Gin[a, t]) for t in eachindex(st.κ); init = 0.0)
-            ΔQ = (links - expected) / total
+            ΔQ = merge_gain(st, a, b)
             if ΔQ > 0 || rand(rng) < exp(ΔQ / T)
-                foreach(v -> move!(st, v, a), collect(st.members[b]))
+                merge!(st, a, b)
                 Q += ΔQ
             end
         end
-        Q > bestQ && ((best, bestQ) = (copy(st.groups), Q))
+        Q > bestQ && (copyto!(best, st.groups); bestQ = Q)
         T *= cooling
     end
     return greedy_moves!(rng, ModularityState(st.w, obj.terms, best; total); new_groups = true).groups
