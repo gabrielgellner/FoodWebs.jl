@@ -1,4 +1,4 @@
-"""Independent modularity values of fixed partitions of the bundled food webs, for test/compartments.jl.
+"""Independent modularity values of fixed partitions of the bundled food webs, for test/modularity.jl.
 
 NetworkX and igraph each compute the directed modularity (Leicht & Newman) of the web and the
 undirected modularity (Newman & Girvan) of the web with every link kept as an undirected edge, so

@@ -54,13 +54,20 @@ export ResponseModel, elasticities, response_model, response_rhs!, scale_attack
 include("motifs.jl")
 export motif_census, motif_ids, motif_name, motif_roles, motif_zscores, rewire_links
 
-include("compartments.jl")
-export block_model, block_structure, compartment_homogeneity, compartments, energy_channels, fit_block_model,
-    fit_group_model, group_model,
-    modularity_zscore, pair_weights, shuffle_weights, source_reliance, species_roles, web_modularity
+include("modularity.jl")
+export pair_weights, web_modularity
+include("partition_search.jl")
+export compartments, modularity_zscore, shuffle_weights
+include("species_roles.jl")
+export compartment_homogeneity, species_roles
+include("energy_channels.jl")
+export energy_channels, source_reliance
+include("block_models.jl")
+export block_model, fit_block_model, fit_group_model, group_model
 
 include("blocks.jl")
-export block_random_matrix, block_spectrum, blockplot, blockplot!, modular_connectances, modular_random_matrix
+export block_random_matrix, block_spectrum, block_structure, blockplot, blockplot!, modular_connectances,
+    modular_random_matrix
 
 include("data.jl")
 export FoodWeb, foodweb, foodweb_ids, read_foodweb

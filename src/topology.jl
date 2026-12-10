@@ -13,7 +13,7 @@ struct PredationMatrix <: AbstractMatrix{Bool}
     function PredationMatrix(links::AbstractMatrix{<:Integer})
         S1, S2 = size(links)
         S1 == S2 || throw(DimensionMismatch("PredationMatrix must be square, given ($S1, $S2)"))
-        all(x -> x == 0 || x == 1, links) || throw(ArgumentError("PredationMatrix must be binary"))
+        isbinary(links) || throw(ArgumentError("PredationMatrix must be binary"))
         return new(Matrix{Bool}(links))
     end
 end
