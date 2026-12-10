@@ -248,7 +248,7 @@ function type2_problem end
     type2_dynamics(alg, m::TypeIIModel, x0, tspan; extinction_threshold = 1e-9, kwargs...)
 
 Integrate the type II model `m` from `x0` over `tspan` with the SciML solver `alg`, with
-extinctions as in [`lotka_volterra`](@ref), and the same named tuple as the result (load
+extinctions as in [`lotka_volterra_dynamics`](@ref), and the same named tuple as the result (load
 SciMLBase.jl to enable this method).
 """
 function type2_dynamics end

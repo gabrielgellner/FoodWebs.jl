@@ -43,7 +43,7 @@ the spectral abscissa the late decay of the same response.
 
 ## Integrating the dynamics
 
-Loading SciMLBase.jl enables [`lotka_volterra_problem`](@ref), [`lotka_volterra`](@ref) and
+Loading SciMLBase.jl enables [`lotka_volterra_problem`](@ref), [`lotka_volterra_dynamics`](@ref) and
 [`pulse_response`](@ref). They take any SciML solver: `Tsit5()` from OrdinaryDiffEqTsit5.jl for
 nonstiff problems, or `Rodas5P()` from OrdinaryDiffEqRosenbrock.jl, which uses the analytic
 Jacobian and suits webs whose biomasses span orders of magnitude.
@@ -68,13 +68,13 @@ axislegend(ax; position = :lb)
 fig
 ```
 
-[`lotka_volterra`](@ref) integrates from any start and removes a species when its abundance
+[`lotka_volterra_dynamics`](@ref) integrates from any start and removes a species when its abundance
 falls below `extinction_threshold` while declining. From a start near the equilibrium of an
 unstable community, the dynamics move to another state, here with fewer species:
 
 ```@example dynamics
 unstable = communities[findfirst(c -> spectral_abscissa(c.J) > 0, communities)]
-s = lotka_volterra(Rodas5P(), unstable, x .* (1 .+ 1.0e-3 .* randn(rng, 15)), (0.0, 2.0e3))
+s = lotka_volterra_dynamics(Rodas5P(), unstable, x .* (1 .+ 1.0e-3 .* randn(rng, 15)), (0.0, 2.0e3))
 fig = Figure(size = (600, 350))
 ax = Axis(fig[1, 1]; xlabel = "time", ylabel = "abundance / equilibrium", yscale = log10)
 for i in 1:15
@@ -121,14 +121,14 @@ fig
 ```
 
 [`type2_dynamics`](@ref) integrates a type II model with the extinctions of
-[`lotka_volterra`](@ref), and [`pulse_response`](@ref) follows a pulse away from its equilibrium.
+[`lotka_volterra_dynamics`](@ref), and [`pulse_response`](@ref) follows a pulse away from its equilibrium.
 
 ```@docs
 return_time
 amplification_envelope
 max_amplification
 lotka_volterra_problem
-lotka_volterra
+lotka_volterra_dynamics
 pulse_response
 ```
 

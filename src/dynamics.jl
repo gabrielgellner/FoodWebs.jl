@@ -69,8 +69,8 @@ enable this method). A `community` is a named tuple with fields `A` and `r`, suc
 function lotka_volterra_problem end
 
 """
-    lotka_volterra(alg, A, r, x0, tspan; extinction_threshold = 1e-9, kwargs...)
-    lotka_volterra(alg, community, x0, tspan; kwargs...)
+    lotka_volterra_dynamics(alg, A, r, x0, tspan; extinction_threshold = 1e-9, kwargs...)
+    lotka_volterra_dynamics(alg, community, x0, tspan; kwargs...)
 
 Integrate the Lotka–Volterra dynamics `dx/dt = x (r + A x)` from `x0` over `tspan` with the
 SciML solver `alg`, such as `Tsit5()` from OrdinaryDiffEqTsit5.jl or `Rodas5P()` from
@@ -84,7 +84,10 @@ Returns a named tuple: the saved times `t`; the abundances `x`, one column per t
 species went extinct (`Inf` for survivors); `retcode`, the solver's return code; and the
 `solution` itself.
 """
-function lotka_volterra end
+function lotka_volterra_dynamics end
+
+# the name before lotka_volterra_dynamics, which matches lotka_volterra_problem and type2_dynamics
+Base.@deprecate lotka_volterra(args...; kwargs...) lotka_volterra_dynamics(args...; kwargs...)
 
 """
     pulse_response(alg, A, r, x̂, δ, times; kwargs...)
@@ -92,14 +95,14 @@ function lotka_volterra end
     pulse_response(alg, m::TypeIIModel, δ, times; kwargs...)
 
 The response of the Lotka–Volterra dynamics to a pulse `δ` away from the equilibrium `x̂`
-(`r + A x̂ = 0`), integrated by [`lotka_volterra`](@ref) with solver `alg` and saved at `times`
-(load SciMLBase.jl to enable this method). Keywords go to [`lotka_volterra`](@ref). For a
+(`r + A x̂ = 0`), integrated by [`lotka_volterra_dynamics`](@ref) with solver `alg` and saved at `times`
+(load SciMLBase.jl to enable this method). Keywords go to [`lotka_volterra_dynamics`](@ref). For a
 [`TypeIIModel`](@ref) the pulse is away from its equilibrium `m.x`, integrated by
 [`type2_dynamics`](@ref), and the linearization uses its [`community_matrix`](@ref).
 
 Returns a named tuple: `t`; `deviation`, the distance `‖x(t) - x̂‖ / ‖δ‖`; `linear`, the same
 distance in the linearization, `‖exp(tJ) δ‖ / ‖δ‖` with `J = diag(x̂) A`; `amplification`, the
-largest deviation; `time`, when it is reached; and the `trajectory` from [`lotka_volterra`](@ref).
+largest deviation; `time`, when it is reached; and the `trajectory` from [`lotka_volterra_dynamics`](@ref).
 For small pulses `deviation` follows `linear`, which lies below the
 [`amplification_envelope`](@ref) of `J`. Throws an `ArgumentError` if `x̂` is not an equilibrium
 or `x̂ + δ` has a negative abundance.

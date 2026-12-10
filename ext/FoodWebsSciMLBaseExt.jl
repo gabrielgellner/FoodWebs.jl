@@ -1,6 +1,6 @@
 module FoodWebsSciMLBaseExt
 
-using FoodWebs: FoodWebs, TypeIIModel, community_matrix, lotka_volterra, type2_dynamics
+using FoodWebs: FoodWebs, TypeIIModel, community_matrix, lotka_volterra_dynamics, type2_dynamics
 using LinearAlgebra: Diagonal, norm
 using SciMLBase: SciMLBase, ODEFunction, ODEProblem, VectorContinuousCallback
 
@@ -97,7 +97,7 @@ function integrate_with_extinctions(alg, problem, per_capita, x0, tspan, extinct
     )
 end
 
-function FoodWebs.lotka_volterra(
+function FoodWebs.lotka_volterra_dynamics(
         alg, A::AbstractMatrix, r::AbstractVector, x0::AbstractVector, tspan;
         extinction_threshold = 1.0e-9, kwargs...
     )
@@ -106,8 +106,8 @@ function FoodWebs.lotka_volterra(
     problem(start) = lotka_volterra_problem(A, r, start, tspan, collect(start .> 0))
     return integrate_with_extinctions(alg, problem, per_capita, x0, tspan, extinction_threshold; kwargs...)
 end
-function FoodWebs.lotka_volterra(alg, community::NamedTuple, x0::AbstractVector, tspan; kwargs...)
-    return lotka_volterra(alg, community.A, community.r, x0, tspan; kwargs...)
+function FoodWebs.lotka_volterra_dynamics(alg, community::NamedTuple, x0::AbstractVector, tspan; kwargs...)
+    return lotka_volterra_dynamics(alg, community.A, community.r, x0, tspan; kwargs...)
 end
 
 function FoodWebs.pulse_response(
@@ -118,7 +118,7 @@ function FoodWebs.pulse_response(
     scale = abs.(r) .+ abs.(A) * abs.(x̂)
     all(abs.(r .+ A * x̂) .<= sqrt(eps()) .* scale) ||
         throw(ArgumentError("x̂ is not an equilibrium: r + A x̂ is not zero"))
-    integrate(x0, tmax) = lotka_volterra(alg, A, r, x0, (0.0, tmax); saveat = times, kwargs...)
+    integrate(x0, tmax) = lotka_volterra_dynamics(alg, A, r, x0, (0.0, tmax); saveat = times, kwargs...)
     return response(integrate, Diagonal(x̂) * A, x̂, δ, times)
 end
 

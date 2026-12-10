@@ -51,7 +51,7 @@ dynamics_communities(seed) = FeasibleCommunities(
 @testset "Lotka-Volterra dynamics" begin
     # logistic growth, x(t) = K / (1 + (K / x0 - 1) exp(-r t)) with K = r / a
     r, a, x0 = 0.8, 0.4, 0.1
-    s = lotka_volterra(Tsit5(), fill(-a, 1, 1), [r], [x0], (0.0, 10.0); saveat = 0:0.5:10, abstol = 1.0e-12, reltol = 1.0e-10)
+    s = lotka_volterra_dynamics(Tsit5(), fill(-a, 1, 1), [r], [x0], (0.0, 10.0); saveat = 0:0.5:10, abstol = 1.0e-12, reltol = 1.0e-10)
     @test s.retcode == SciMLBase.ReturnCode.Success
     @test s.t == 0:0.5:10
     @test vec(s.x) ≈ [(r / a) / (1 + (r / a / x0 - 1) * exp(-r * t)) for t in s.t] rtol = 1.0e-8
@@ -94,18 +94,20 @@ dynamics_communities(seed) = FeasibleCommunities(
 
     # a consumer without prey declines as x0 exp(r t) and goes extinct when it reaches the
     # threshold; one starting below the threshold is absent from the start
-    s = lotka_volterra(
+    s = lotka_volterra_dynamics(
         Tsit5(), [0.0 0; 0 -1], [-1.0, 1.0], [1.0, 0.5], (0.0, 30.0);
         extinction_threshold = [1.0e-6, 1.0e-6], abstol = 1.0e-12, reltol = 1.0e-10
     )
     @test s.survivors == [false, true]
     @test s.extinction_times[1] ≈ log(1.0e6) rtol = 1.0e-6
     @test s.x[1, end] == 0 && s.x[2, end] ≈ 1
-    s = lotka_volterra(Tsit5(), [-1.0;;], [1.0], [1.0e-10], (0.0, 30.0))
+    # the deprecated name gives the same trajectory
+    @test lotka_volterra(Tsit5(), [-1.0;;], [1.0], [0.5], (0.0, 1.0)).x == lotka_volterra_dynamics(Tsit5(), [-1.0;;], [1.0], [0.5], (0.0, 1.0)).x
+    s = lotka_volterra_dynamics(Tsit5(), [-1.0;;], [1.0], [1.0e-10], (0.0, 30.0))
     @test s.survivors == [false] && s.extinction_times == [0.0] && all(==(0), s.x)
-    @test_throws ArgumentError lotka_volterra(Tsit5(), [-1.0;;], [1.0], [-1.0], (0.0, 1.0))
-    @test_throws DimensionMismatch lotka_volterra(Tsit5(), [-1.0;;], [1.0], [1.0, 1.0], (0.0, 1.0))
-    @test_throws DimensionMismatch lotka_volterra(Tsit5(), [-1.0;;], [1.0], [1.0], (0.0, 1.0); extinction_threshold = [1.0, 1.0])
+    @test_throws ArgumentError lotka_volterra_dynamics(Tsit5(), [-1.0;;], [1.0], [-1.0], (0.0, 1.0))
+    @test_throws DimensionMismatch lotka_volterra_dynamics(Tsit5(), [-1.0;;], [1.0], [1.0, 1.0], (0.0, 1.0))
+    @test_throws DimensionMismatch lotka_volterra_dynamics(Tsit5(), [-1.0;;], [1.0], [1.0], (0.0, 1.0); extinction_threshold = [1.0, 1.0])
 
     # with A + A' negative definite the equilibrium is globally stable (Goh 1977), and the
     # dynamics return to it from starts off by up to a factor of 10
@@ -114,7 +116,7 @@ dynamics_communities(seed) = FeasibleCommunities(
     r = -A * x̂
     rng = Xoshiro(22)
     for _ in 1:5
-        s = lotka_volterra(Rodas5P(), A, r, x̂ .* exp10.(2 .* rand(rng, 3) .- 1), (0.0, 200.0); abstol = 1.0e-12, reltol = 1.0e-10)
+        s = lotka_volterra_dynamics(Rodas5P(), A, r, x̂ .* exp10.(2 .* rand(rng, 3) .- 1), (0.0, 200.0); abstol = 1.0e-12, reltol = 1.0e-10)
         @test all(s.survivors)
         @test s.x[:, end] ≈ x̂ rtol = 1.0e-6
     end
@@ -128,11 +130,11 @@ dynamics_communities(seed) = FeasibleCommunities(
         # solver; from a large one it can reach another attractor
         start = fc.x .* (1 .+ 0.01 .* randn(Xoshiro(seed + 1), 12))
         for alg in (Tsit5(), Rodas5P())
-            s = lotka_volterra(alg, stable, start, (0.0, 100T); abstol = 1.0e-12, reltol = 1.0e-10)
+            s = lotka_volterra_dynamics(alg, stable, start, (0.0, 100T); abstol = 1.0e-12, reltol = 1.0e-10)
             @test all(s.survivors)
             @test s.x[:, end] ≈ fc.x rtol = 1.0e-6
         end
-        @test lotka_volterra(Tsit5(), stable, start, (0.0, T)).x == lotka_volterra(Tsit5(), stable.A, stable.r, start, (0.0, T)).x
+        @test lotka_volterra_dynamics(Tsit5(), stable, start, (0.0, T)).x == lotka_volterra_dynamics(Tsit5(), stable.A, stable.r, start, (0.0, T)).x
 
         # small pulses follow the linearization, with an error that shrinks with the pulse
         δ = fc.x .* randn(Xoshiro(seed + 2), 12)
@@ -152,7 +154,7 @@ dynamics_communities(seed) = FeasibleCommunities(
         # weakly unstable oscillation (abscissa 0.02, frequency 3.4) back to the equilibrium
         k = findfirst(c -> spectral_abscissa(c.J) > 0, samples)
         k === nothing && continue
-        s = lotka_volterra(
+        s = lotka_volterra_dynamics(
             Rodas5P(), samples[k], fc.x .* (1 .+ 1.0e-3 .* randn(Xoshiro(seed + 3), 12)), (0.0, 1.0e3);
             abstol = 1.0e-12, reltol = 1.0e-10
         )

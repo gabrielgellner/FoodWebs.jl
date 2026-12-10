@@ -144,7 +144,7 @@ end
     c = (A = interaction_matrix(fc, θ), r = growth_rates(fc, θ))
     x0 = [1.0, 2.0]
     @test type2_dynamics(Rodas5P(), m0, x0, (0.0, 10.0); saveat = 0:1:10, abstol = 1.0e-12, reltol = 1.0e-10).x ≈
-        lotka_volterra(Rodas5P(), c, x0, (0.0, 10.0); saveat = 0:1:10, abstol = 1.0e-12, reltol = 1.0e-10).x rtol = 1.0e-8
+        lotka_volterra_dynamics(Rodas5P(), c, x0, (0.0, 10.0); saveat = 0:1:10, abstol = 1.0e-12, reltol = 1.0e-10).x rtol = 1.0e-8
 end
 
 @testset "type II argument errors" begin
