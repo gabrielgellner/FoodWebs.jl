@@ -43,6 +43,22 @@ type2_rates(m, x) = x .* FoodWebs.type2_per_capita!(zeros(length(x)), x, m, true
     @test community_matrix(type2_model(fc, θ; handling_fraction = 0.4)) ≈ J
     @test community_matrix(type2_model(fc, θ; max_consumption = 1 / h)) ≈ J
 
+    # away from the equilibrium, the Jacobian of x .* g against central differences, and the
+    # handling fractions at that state
+    y = [1.3, 0.7]
+    δ = 1.0e-6
+    Jy = reduce(hcat, (type2_rates(m, y .+ δ .* (1:2 .== k)) .- type2_rates(m, y .- δ .* (1:2 .== k))) ./ 2δ for k in 1:2)
+    @test community_matrix(m, y) ≈ Jy rtol = 1.0e-7
+    @test community_matrix(m, fc.x) == community_matrix(m)
+    @test handling_fractions(m, y) ≈ [0, a * h * y[1] / (1 + a * h * y[1])]
+    @test_throws DimensionMismatch community_matrix(m, [1.0])
+    @test_throws DimensionMismatch handling_fractions(m, [1.0])
+    # the parameters keep their element type
+    mb = TypeIIModel((big.(getfield(m, f)) for f in fieldnames(TypeIIModel))...)
+    @test mb isa TypeIIModel{BigFloat} && eltype(community_matrix(mb)) == BigFloat
+    @test community_matrix(mb) ≈ community_matrix(m)
+    @test TypeIIModel([1.0f0], [1], [0.5], zeros(1, 1), zeros(1, 1), zeros(1, 1)) isa TypeIIModel{Float64}
+
     # with one prey the refit is exact: σ rises by λ² h P and e to e / (1 - τ)
     mm = type2_model(fc, θ; handling = [0 h; 0 0], match_jacobian = true)
     @test community_matrix(mm) ≈ community_matrix(fc, θ)
@@ -144,7 +160,7 @@ end
     c = (A = interaction_matrix(fc, θ), r = growth_rates(fc, θ))
     x0 = [1.0, 2.0]
     @test type2_dynamics(Rodas5P(), m0, x0, (0.0, 10.0); saveat = 0:1:10, abstol = 1.0e-12, reltol = 1.0e-10).x ≈
-        lotka_volterra(Rodas5P(), c, x0, (0.0, 10.0); saveat = 0:1:10, abstol = 1.0e-12, reltol = 1.0e-10).x rtol = 1.0e-8
+        lotka_volterra_dynamics(Rodas5P(), c, x0, (0.0, 10.0); saveat = 0:1:10, abstol = 1.0e-12, reltol = 1.0e-10).x rtol = 1.0e-8
 end
 
 @testset "type II argument errors" begin

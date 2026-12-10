@@ -3,6 +3,8 @@ using Test
 using LinearAlgebra: Diagonal
 using Random: Xoshiro
 using PolytopeSamplers: PolytopeSamplers
+using OrdinaryDiffEqRosenbrock: Rodas5P
+using SciMLBase: SciMLBase
 
 # the right-hand side of a response model as a function
 response_rates(m, x) = response_rhs!(zeros(eltype(x), length(x)), x, m, 0.0)
@@ -109,4 +111,36 @@ end
     Ψ = [r[i] > 0 ? 0.0 : 0.2 for i in 1:12]
     @test_throws ArgumentError response_model(fc, θ; allee = Ψ)
     @test_throws DimensionMismatch response_model(fc, θ[1:(end - 1)])
+end
+
+@testset "response model dynamics" begin
+    fc, θ = sampled_community(1)
+    x = fc.x
+    τ = 0.3
+    m = response_model(fc, θ; handling_fraction = τ)
+    # absent species take no part: the present species' rates are those with the absent ones at 0
+    present = rand(Xoshiro(910), Bool, 12)
+    y = x .* exp.(0.3 .* randn(Xoshiro(911), 12))
+    rates = FoodWebs.response_rates!(zeros(12), y, m, present)
+    @test rates ≈ present .* response_rates(m, present .* y)
+    # the integration follows the type II model with the same handling fraction
+    m2 = type2_model(fc, θ; handling_fraction = τ)
+    x0 = x .* exp.(0.1 .* randn(Xoshiro(912), 12))
+    kw = (; saveat = 0:1:20, abstol = 1.0e-10, reltol = 1.0e-8)
+    s = response_dynamics(Rodas5P(), m, x0, (0.0, 20.0); kw...)
+    @test s.retcode == SciMLBase.ReturnCode.Success
+    @test s.x ≈ type2_dynamics(Rodas5P(), m2, x0, (0.0, 20.0); kw...).x rtol = 1.0e-5
+    @test SciMLBase.solve(response_problem(m, x0, (0.0, 20.0)), Rodas5P(); kw...).u[end] ≈ s.x[:, end] rtol = 1.0e-5
+    # a consumer with all its prey absent declines and goes extinct
+    consumer = findfirst(j -> any(fc.eats[:, j]), 1:12)
+    start = copy(x)
+    start[fc.eats[:, consumer]] .= 0
+    s = response_dynamics(Rodas5P(), m, start, (0.0, 1.0e4); extinction_threshold = 1.0e-6)
+    @test !s.survivors[consumer] && isfinite(s.extinction_times[consumer]) && s.x[consumer, end] == 0
+    # small pulses follow the linearization
+    δ = 1.0e-3 .* x .* randn(Xoshiro(913), 12)
+    p = pulse_response(Rodas5P(), m, δ, range(0, 5; length = 11); abstol = 1.0e-12, reltol = 1.0e-10)
+    @test maximum(abs.(p.deviation .- p.linear)) < 0.05 * maximum(p.linear)
+    @test_throws DimensionMismatch response_problem(m, x0[1:3], (0.0, 1.0))
+    @test_throws DimensionMismatch pulse_response(Rodas5P(), m, δ[1:3], 0:1)
 end

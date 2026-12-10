@@ -43,7 +43,7 @@ the spectral abscissa the late decay of the same response.
 
 ## Integrating the dynamics
 
-Loading SciMLBase.jl enables [`lotka_volterra_problem`](@ref), [`lotka_volterra`](@ref) and
+Loading SciMLBase.jl enables [`lotka_volterra_problem`](@ref), [`lotka_volterra_dynamics`](@ref) and
 [`pulse_response`](@ref). They take any SciML solver: `Tsit5()` from OrdinaryDiffEqTsit5.jl for
 nonstiff problems, or `Rodas5P()` from OrdinaryDiffEqRosenbrock.jl, which uses the analytic
 Jacobian and suits webs whose biomasses span orders of magnitude.
@@ -68,13 +68,13 @@ axislegend(ax; position = :lb)
 fig
 ```
 
-[`lotka_volterra`](@ref) integrates from any start and removes a species when its abundance
+[`lotka_volterra_dynamics`](@ref) integrates from any start and removes a species when its abundance
 falls below `extinction_threshold` while declining. From a start near the equilibrium of an
 unstable community, the dynamics move to another state, here with fewer species:
 
 ```@example dynamics
 unstable = communities[findfirst(c -> spectral_abscissa(c.J) > 0, communities)]
-s = lotka_volterra(Rodas5P(), unstable, x .* (1 .+ 1.0e-3 .* randn(rng, 15)), (0.0, 2.0e3))
+s = lotka_volterra_dynamics(Rodas5P(), unstable, x .* (1 .+ 1.0e-3 .* randn(rng, 15)), (0.0, 2.0e3))
 fig = Figure(size = (600, 350))
 ax = Axis(fig[1, 1]; xlabel = "time", ylabel = "abundance / equilibrium", yscale = log10)
 for i in 1:15
@@ -121,13 +121,14 @@ fig
 ```
 
 [`type2_dynamics`](@ref) integrates a type II model with the extinctions of
-[`lotka_volterra`](@ref), and [`pulse_response`](@ref) follows a pulse away from its equilibrium.
+[`lotka_volterra_dynamics`](@ref), and [`pulse_response`](@ref) follows a pulse away from its equilibrium.
 
 ```@docs
 return_time
 amplification_envelope
 max_amplification
 lotka_volterra_problem
+lotka_volterra_dynamics
 lotka_volterra
 pulse_response
 ```
@@ -136,7 +137,7 @@ pulse_response
 TypeIIModel
 type2_model
 community_matrix(::TypeIIModel)
-handling_fractions(::TypeIIModel)
+handling_fractions(::TypeIIModel, ::AbstractVector)
 type2_problem
 type2_dynamics
 ```
@@ -157,7 +158,10 @@ point and responses of a chosen shape at the equilibrium: saturation (`handling_
 (`mortality`) and an Allee effect on growth (`allee`). [`elasticities`](@ref) gives the elasticity
 of every flow to every density, and [`community_matrix`](@ref community_matrix(::ResponseModel))
 the Jacobian built from them. [`response_rhs!`](@ref) is the right-hand side for an ODE solver,
-and [`scale_attack`](@ref) multiplies every attack rate, for sweeps of interaction strength.
+[`response_problem`](@ref) the `ODEProblem`, [`response_dynamics`](@ref) integrates with
+extinctions as [`lotka_volterra_dynamics`](@ref) does, and [`pulse_response`](@ref) follows a pulse
+away from the equilibrium. [`scale_attack`](@ref) multiplies every attack rate, for sweeps of
+interaction strength.
 
 A type III response raises the elasticity of predation to its prey above 1, so a rare prey escapes
 its predator. Saturated at `τ = 0.2`, the stable communities above lose stability with type II
@@ -182,6 +186,8 @@ response_model
 elasticities
 community_matrix(::ResponseModel)
 response_rhs!
+response_problem
+response_dynamics
 scale_attack
 handling_fractions(::ResponseModel, ::AbstractVector)
 ```

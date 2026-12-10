@@ -14,7 +14,7 @@
 # the Lotka–Volterra fluxes, so the growth rates, self-regulation and efficiencies carry over.
 
 """
-    TypeIIModel
+    TypeIIModel{T}
 
 A multi-prey Holling type II model with an equilibrium, built by [`type2_model`](@ref). Its fields
 are the equilibrium biomasses `x`, growth rates `r`, self-regulation `self_regulation` (`σ`), and
@@ -24,17 +24,22 @@ and efficiencies `efficiency` (`e`). Predator `j` takes prey `i` at the rate
 
     dx_i/dt = x_i (r_i - σ_i x_i) + Σ_j e_ji F_ji(x) - Σ_j F_ij(x).
 
-[`community_matrix`](@ref community_matrix(::TypeIIModel)) gives its Jacobian at the equilibrium,
+[`community_matrix`](@ref community_matrix(::TypeIIModel)) gives its Jacobian,
 [`handling_fractions`](@ref) how saturated each predator is, and `type2_dynamics` and
-`pulse_response` integrate it (load SciMLBase.jl).
+`pulse_response` integrate it (load SciMLBase.jl). The parameters share the element type `T`, so
+they can carry dual numbers for automatic differentiation.
 """
-struct TypeIIModel
-    x::Vector{Float64}
-    r::Vector{Float64}
-    self_regulation::Vector{Float64}
-    attack::Matrix{Float64}
-    handling::Matrix{Float64}
-    efficiency::Matrix{Float64}
+struct TypeIIModel{T <: Real}
+    x::Vector{T}
+    r::Vector{T}
+    self_regulation::Vector{T}
+    attack::Matrix{T}
+    handling::Matrix{T}
+    efficiency::Matrix{T}
+end
+function TypeIIModel(x::AbstractVector, r::AbstractVector, σ::AbstractVector, a::AbstractMatrix, h::AbstractMatrix, e::AbstractMatrix)
+    T = float(promote_type(eltype(x), eltype(r), eltype(σ), eltype(a), eltype(h), eltype(e)))
+    return TypeIIModel{T}(x, r, σ, a, h, e)
 end
 
 Base.show(io::IO, m::TypeIIModel) = print(
@@ -52,7 +57,7 @@ function denominators!(D, m::TypeIIModel, x, present)
     end
     return D
 end
-denominators(m::TypeIIModel, x, present) = denominators!(similar(x, float(eltype(x))), m, x, present)
+denominators(m::TypeIIModel, x, present) = denominators!(similar(x, promote_type(eltype(m.attack), float(eltype(x)))), m, x, present)
 
 # The per capita growth rate g_i, with absent species neither feeding nor eaten, from the
 # denominators D
@@ -103,26 +108,29 @@ function type2_per_capita_jacobian!(G, x, m::TypeIIModel, present, D = denominat
 end
 
 """
-    community_matrix(m::TypeIIModel)
+    community_matrix(m::TypeIIModel, x = m.x)
 
-The Jacobian of the type II model `m` at its equilibrium, `diag(x) ∂g/∂x` with `g` the per capita
-growth rates. Against the Lotka–Volterra point it was built from, saturation adds `F_ij λ_kj h_kj`
-to the effect of each prey `k` on each prey `i` of a predator `j` they share (`k = i` included),
-and lowers the effect of each prey on its predators; the effect of a predator on its prey is
-unchanged.
+The Jacobian of the type II model `m` at the state `x`, `diag(g) + diag(x) ∂g/∂x` with `g` the per
+capita growth rates; at the equilibrium `g = 0`. Against the Lotka–Volterra point it was built
+from, saturation adds `F_ij λ_kj h_kj` at the equilibrium to the effect of each prey `k` on each
+prey `i` of a predator `j` they share (`k = i` included), and lowers the effect of each prey on
+its predators; the effect of a predator on its prey is unchanged.
 """
-function community_matrix(m::TypeIIModel)
+function community_matrix(m::TypeIIModel, x::AbstractVector = m.x)
     S = length(m.x)
+    length(x) == S || throw(DimensionMismatch("x has length $(length(x)), the model has $S species"))
     present = trues(S)
-    G = type2_per_capita_jacobian!(zeros(S, S), m.x, m, present)
-    g = type2_per_capita!(zeros(S), m.x, m, present)
-    return Diagonal(g) + Diagonal(m.x) * G
+    z = zero(eltype(m.x)) * zero(float(eltype(x)))
+    G = type2_per_capita_jacobian!(fill(z, S, S), x, m, present)
+    g = type2_per_capita!(fill(z, S), x, m, present)
+    return Diagonal(g) + Diagonal(x) * G
 end
 
 """
-    handling_fractions(m::TypeIIModel)
+    handling_fractions(m::TypeIIModel, x = m.x)
 
-The fraction of time each predator spends handling prey at the equilibrium, `τ_j = 1 - 1 / D_j`
+The fraction of time each predator spends handling prey at the state `x`, by default the
+equilibrium, `τ_j = 1 - 1 / D_j`
 with `D_j = 1 + Σ_k a_kj h_kj x_k`; 0 for species that eat nothing. For a predator with one prey,
 `1 - τ_j` is the elasticity of its consumption to its prey's density, the parameter of
 generalized models (Gross et al. 2009) that is 1 in Lotka–Volterra models.
@@ -130,7 +138,11 @@ generalized models (Gross et al. 2009) that is 1 in Lotka–Volterra models.
 Gross, T., Rudolf, L., Levin, S. A. & Dieckmann, U. Generalized models reveal stabilizing factors
 in food webs. Science 325, 747–750 (2009).
 """
-handling_fractions(m::TypeIIModel) = 1 .- 1 ./ denominators(m, m.x, trues(length(m.x)))
+function handling_fractions(m::TypeIIModel, x::AbstractVector)
+    length(x) == length(m.x) || throw(DimensionMismatch("x has length $(length(x)), the model has $(length(m.x)) species"))
+    return 1 .- 1 ./ denominators(m, x, trues(length(m.x)))
+end
+handling_fractions(m::TypeIIModel) = handling_fractions(m, m.x)
 
 # One value per species from a number or a vector
 per_species(v::Real, S, name) = fill(float(v), S)
@@ -232,7 +244,7 @@ function compensated_type2(m::TypeIIModel)
             ArgumentError("matching the Jacobian needs an efficiency of $(e[k, j]) on the link from $k to $j, above 1; lower the handling times")
         )
     end
-    g = type2_per_capita!(zeros(S), x, TypeIIModel(x, zeros(S), σ, m.attack, m.handling, e), trues(S))
+    g = type2_per_capita!(zeros(eltype(x), S), x, TypeIIModel(x, zeros(eltype(x), S), σ, m.attack, m.handling, e), trues(S))
     return TypeIIModel(x, -g, σ, m.attack, m.handling, e)
 end
 
@@ -248,7 +260,7 @@ function type2_problem end
     type2_dynamics(alg, m::TypeIIModel, x0, tspan; extinction_threshold = 1e-9, kwargs...)
 
 Integrate the type II model `m` from `x0` over `tspan` with the SciML solver `alg`, with
-extinctions as in [`lotka_volterra`](@ref), and the same named tuple as the result (load
+extinctions as in [`lotka_volterra_dynamics`](@ref), and the same named tuple as the result (load
 SciMLBase.jl to enable this method).
 """
 function type2_dynamics end

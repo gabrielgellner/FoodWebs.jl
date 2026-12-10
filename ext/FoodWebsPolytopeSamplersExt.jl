@@ -2,7 +2,7 @@ module FoodWebsPolytopeSamplersExt
 
 using Distributions: Exponential, gradlogpdf, rate
 using FoodWebs: FoodWebs, CommunityPrior, ExponentialTilt, FeasibleCommunities, community_matrix, coordinates,
-    draw_growth_rates, growth_rates, halfspaces, interaction_matrix, isbounded
+    draw_growth_rates, growth_rates, halfspaces, interaction_matrix, isbounded, per_capita_halfspaces
 using PolytopeSamplers: PolytopeSamplers, BilliardWalk, CoordinateHitAndRun, ExponentialTarget, Polytope,
     Target, Warmup, sample_until_converged, warmup
 using Statistics: mean
@@ -111,7 +111,7 @@ function feasible_warmup(rng, fc::FeasibleCommunities, per_capita)
     systems = per_capita === :auto ? (true, false) : (per_capita,)
     first_error, best = nothing, nothing
     for pc in systems, options in WARMUPS
-        H = halfspaces(fc; per_capita = pc)
+        H = pc ? per_capita_halfspaces(fc) : halfspaces(fc)
         P = Polytope(H.lower, H.upper; H.A, H.b, H.C, H.d)
         w = try
             warmup(rng, P; options...)

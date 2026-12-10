@@ -222,7 +222,7 @@ end
     # coordinates to within 1e-6, as the warmup's linear programs hold to the solver's
     # feasibility tolerance
     function violations(fc, X)
-        P, Q = halfspaces(fc), halfspaces(fc; per_capita = true)
+        P, Q = halfspaces(fc), per_capita_halfspaces(fc)
         S = length(fc.x)
         nC = [sqrt(sum(abs2, r)) for r in eachrow(P.C[1:S, :])]
         Φ = X ./ Q.scale

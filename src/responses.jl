@@ -172,8 +172,20 @@ _power(x, y) = x > 0 ? x^y : zero(x)
 The right-hand side of the model `m` at the densities `x`, in place and without allocating, for
 ODE solvers (`ODEProblem(response_rhs!, x0, tspan, m)`).
 """
-function response_rhs!(dx, x, m::ResponseModel, t)
+response_rhs!(dx, x, m::ResponseModel, t) = response_rates!(dx, x, m, nothing)
+
+# whether species i takes part, with `present === nothing` for every species
+takes_part(present, i) = present === nothing || present[i]
+
+# The rates of change at x with only the `present` species taking part: an absent species
+# neither grows nor feeds nor is eaten, whatever its abundance, which implicit solvers can leave
+# at rounding errors instead of 0
+function response_rates!(dx, x, m::ResponseModel, present)
     for i in eachindex(x)
+        if !takes_part(present, i)
+            dx[i] = zero(eltype(dx))
+            continue
+        end
         growth = m.k[i] == 0 ? m.r[i] : m.r[i] * x[i] / (x[i] + m.k[i])
         self = m.Θ[i] == 2 ? m.d[i] * x[i] : m.d[i] * _power(x[i], m.Θ[i] - 1)
         dx[i] = x[i] * (growth + self)
@@ -181,10 +193,12 @@ function response_rhs!(dx, x, m::ResponseModel, t)
     for q in 1:(length(m.starts) - 1)
         lo, hi = m.starts[q], m.starts[q + 1] - 1
         j = m.predator[lo]
+        takes_part(present, j) || continue
         b, n = m.b[j], m.n[j]
         Z = zero(eltype(dx))
         W = zero(eltype(dx))
         for l in lo:hi
+            takes_part(present, m.prey[l]) || continue
             z = b == 1 ? m.a[l] * x[m.prey[l]] : m.a[l] * _power(x[m.prey[l]], b)
             Z += z
             n == 0 || (W += _power(z, 1 + n))
@@ -192,6 +206,7 @@ function response_rhs!(dx, x, m::ResponseModel, t)
         scale = x[j] / (1 + m.h[j] * Z + m.c[j] * x[j])
         for l in lo:hi
             i = m.prey[l]
+            takes_part(present, i) || continue
             z = b == 1 ? m.a[l] * x[i] : m.a[l] * _power(x[i], b)
             f = n == 0 ? z * scale : _power(z, 1 + n) / W * Z * scale
             dx[i] -= f
@@ -299,3 +314,21 @@ function handling_fractions(m::ResponseModel, x::AbstractVector)
 end
 
 handling_fractions(m::ResponseModel) = handling_fractions(m, m.x)
+
+"""
+    response_problem(m::ResponseModel, x0, tspan)
+
+The `ODEProblem` of the model `m` from `x0` over `tspan` (load SciMLBase.jl to enable this
+method). It has no analytic Jacobian: stiff solvers differentiate [`response_rhs!`](@ref), which
+takes dual numbers.
+"""
+function response_problem end
+
+"""
+    response_dynamics(alg, m::ResponseModel, x0, tspan; extinction_threshold = 1e-9, kwargs...)
+
+Integrate the model `m` from `x0` over `tspan` with the SciML solver `alg`, with extinctions as in
+[`lotka_volterra_dynamics`](@ref), and the same named tuple as the result (load SciMLBase.jl to
+enable this method).
+"""
+function response_dynamics end

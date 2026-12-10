@@ -30,7 +30,7 @@ include("loops.jl")
 export feeding_loops, heaviest_loop, loop_mask, loop_membership, loopplot, loopplot!, min_self_regulation
 
 include("dynamics.jl")
-export amplification_envelope, lotka_volterra, lotka_volterra_problem, max_amplification, pulse_response, return_time
+export amplification_envelope, lotka_volterra, lotka_volterra_dynamics, lotka_volterra_problem, max_amplification, pulse_response, return_time
 
 include("utils.jl")
 export connectance, trophic_incoherence, trophic_levels
@@ -44,13 +44,14 @@ export characteristic_path_length, structural_properties
 
 include("feasible.jl")
 export FeasibleCommunities, CommunityPrior, community_matrix, coordinates, diagnose, dimension,
-    fluxes, growth_rates, halfspaces, interaction_matrix, isbounded, logdensity, structurally_singular
+    fluxes, growth_rates, halfspaces, interaction_matrix, isbounded, logdensity, per_capita_halfspaces,
+    structurally_singular
 export ExponentialTilt, draw_growth_rates, feasible_growth_rates, mean_coordinates, sample_communities
 
 include("type2.jl")
 export TypeIIModel, handling_fractions, type2_dynamics, type2_model, type2_problem
 include("responses.jl")
-export ResponseModel, elasticities, response_model, response_rhs!, scale_attack
+export ResponseModel, elasticities, response_dynamics, response_model, response_problem, response_rhs!, scale_attack
 
 include("motifs.jl")
 export motif_census, motif_ids, motif_name, motif_roles, motif_zscores, rewire_links
