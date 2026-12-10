@@ -1,4 +1,4 @@
-"""Maximum modularity of the small bundled food webs, for test/compartments.jl.
+"""Maximum modularity of the small bundled food webs, for test/partition_search.jl.
 
 igraph's cluster_optimal finds the partition of maximum modularity exactly, by integer
 programming, for the directed modularity of the web (Leicht & Newman) and the undirected modularity

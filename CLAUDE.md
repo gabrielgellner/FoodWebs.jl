@@ -31,13 +31,18 @@ predictions. The research code in
   limcat's Keuka Lake LIM with fwstability.
 - `src/feasible.jl`: `FeasibleCommunities`, the polytope of Lotka–Volterra parameters with a
   given equilibrium, its structure without a solver, and priors on it.
-- `src/compartments.jl`: modularity of partitions of webs and weight matrices, and partition
-  search (Louvain, simulated annealing, consensus), modularity z-scores against rewired and
-  structural null webs, the group model and a weighted block model (stochastic block models), species roles, compartment
-  homogeneity, energy channels, pair weights
-  of community matrices, and their within- and between-group structure; `test/fixtures/make_modularity.py` checks
-  modularity against NetworkX and igraph, `make_modularity_optimum.py` gives exact optima, and
-  `make_chesapeake_bay.py` takes the Chesapeake Bay flows from enaR for the energy channel test.
+- `src/modularity.jl`: modularity of partitions of webs and weight matrices (density, predator
+  and prey views, signed weights) and pair weights of community matrices;
+  `test/fixtures/make_modularity.py` checks modularity against NetworkX and igraph.
+- `src/partition_search.jl`: partition search (Louvain, simulated annealing, consensus) and
+  modularity z-scores against rewired, shuffled and structural null webs;
+  `test/fixtures/make_modularity_optimum.py` gives exact optima.
+- `src/species_roles.jl`: species roles within and between compartments, and compartment
+  homogeneity.
+- `src/energy_channels.jl`: reliance on basal sources and energy channels;
+  `test/fixtures/make_chesapeake_bay.py` takes the Chesapeake Bay flows from enaR for their test.
+- `src/block_models.jl`: the group model and a weighted block model (stochastic block models),
+  fitted by a shared simulated annealing of their log-likelihoods.
 - `src/motifs.jl`: three- and four-species motif census (mfinder IDs), species roles, and the
   rewiring null model for z-scores; `test/fixtures/make_motif_census.py` checks the census
   against igraph and NetworkX.
@@ -49,7 +54,8 @@ predictions. The research code in
 - `src/data.jl`: the `FoodWeb` type and readers for the empirical webs in `data/` (see
   `data/README.md`).
 - `src/blocks.jl`: block-structured random community matrices (Grilli, Rogers & Allesina 2016),
-  predictions of their bulk and outlier eigenvalues, and `blockplot` (Makie extension).
+  predictions of their bulk and outlier eigenvalues, the within- and between-group structure of
+  a matrix (`block_structure`), and `blockplot` (Makie extension).
 - `src/randcmat.jl`: random community matrices with a web's structure (`random_predprey`).
 - `src/stability.jl`: spectral and numerical abscissa.
 - `src/dynamics.jl`: return time and the amplification envelope of a community matrix, and the

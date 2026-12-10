@@ -1,4 +1,4 @@
-"""The Chesapeake Bay carbon flow network, for the energy channel test in test/compartments.jl.
+"""The Chesapeake Bay carbon flow network, for the energy channel test in test/energy_channels.jl.
 
 Reads the trophic models of the R package enaR (Borrett & Lau 2014, GPL-3) from its data file at a
 pinned commit, without R, and writes the Chesapeake Bay network (Baird & Ulanowicz 1989) as the

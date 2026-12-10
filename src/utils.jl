@@ -252,3 +252,26 @@ end
 function orient_two_way_links(web::AbstractMatrix; keep::Symbol)
     return orient_two_way_links(Random.default_rng(), web; keep)
 end
+
+# Helpers shared by the partition and block code
+
+# whether every entry is 0 or 1
+isbinary(W) = all(x -> x == 0 || x == 1, W)
+
+# a partition must give one label to each of the S species
+function check_groups(groups, S)
+    length(groups) == S || throw(DimensionMismatch("groups must have length $S, got $(length(groups))"))
+    return nothing
+end
+
+# labels 1, 2, … in order of first appearance
+function relabel(groups)
+    labels = Dict{eltype(groups), Int}()
+    return [get!(labels, g, length(labels) + 1) for g in groups]
+end
+
+# the entries of a square matrix as floats, with the diagonal set to 0
+function offdiagonal(W::AbstractMatrix)
+    S = LinearAlgebra.checksquare(W)
+    return [i == j ? 0.0 : float(W[i, j]) for i in 1:S, j in 1:S]
+end
