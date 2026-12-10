@@ -963,56 +963,34 @@ function fit_group_model(
     all(x -> 1 <= x <= S, ks) || throw(ArgumentError("k must be between 1 and $S"))
     runs >= 1 || throw(ArgumentError("runs must be at least 1"))
     A = Matrix{Int}(web .!= 0)
+    # the best partition of each k, with its fit
     best_by_k = map(ks) do kk
         candidates = [anneal_groups_likelihood(rng, A, kk; cooling, sweeps) for _ in 1:runs]
-        candidates[argmax([group_model(A, c).loglik for c in candidates])]
+        fits = [group_model(A, c) for c in candidates]
+        b = argmax([f.loglik for f in fits])
+        (groups = candidates[b], fit = fits[b])
     end
-    fits = [group_model(A, g) for g in best_by_k]
-    values = criterion === :icl ? [f.icl for f in fits] : [f.aic for f in fits]
+    values = [criterion === :icl ? c.fit.icl : c.fit.aic for c in best_by_k]
     b = criterion === :icl ? argmax(values) : argmin(values)
-    groups = relabel(best_by_k[b])
-    fit = group_model(A, groups)
+    groups = relabel(best_by_k[b].groups)
+    # relabelling keeps the order of first appearance, so only the labels change
+    fit = (; best_by_k[b].fit..., labels = collect(1:maximum(groups)))
     return (; groups, k = maximum(groups), fit..., criterion_by_k = Dict(zip(ks, values)))
 end
 fit_group_model(web::AbstractMatrix; kwargs...) = fit_group_model(Random.default_rng(), web; kwargs...)
 
-# Simulated annealing of the group model log-likelihood for k groups, then moves that raise it
-# until none does. The block link counts L and group sizes n are updated by each move; the change
-# in log-likelihood comes from the blocks in the rows and columns of the two groups involved.
-function anneal_groups_likelihood(rng::AbstractRNG, A::AbstractMatrix{<:Integer}, k::Integer; cooling, sweeps)
-    S = size(A, 1)
-    k == 1 && return ones(Int, S)
-    g = rand(rng, 1:k, S)
-    n = [count(==(r), g) for r in 1:k]
-    L = zeros(Int, k, k)
-    for i in 1:S, j in 1:S
-        A[i, j] != 0 && (L[g[i], g[j]] += 1)
-    end
-    total(L, n) = sum(block_loglik(L[r, s], n[r] * n[s]) for r in 1:k, s in 1:k)
-    # links of v to (out) and from (in) each group, not counting its self-loop
-    function counts(v)
-        out, inn = zeros(Int, k), zeros(Int, k)
-        for u in 1:S
-            u == v && continue
-            A[v, u] != 0 && (out[g[u]] += 1)
-            A[u, v] != 0 && (inn[g[u]] += 1)
-        end
-        return out, inn
-    end
-    function move_counts(v, b)
-        a = g[v]
-        out, inn = counts(v)
-        self = A[v, v]
-        L2, n2 = copy(L), copy(n)
-        for s in 1:k
-            L2[a, s] -= out[s]; L2[b, s] += out[s]
-            L2[s, a] -= inn[s]; L2[s, b] += inn[s]
-        end
-        L2[a, a] -= self; L2[b, b] += self
-        n2[a] -= 1; n2[b] += 1
-        return L2, n2
-    end
-    current = total(L, n)
+# Simulated annealing of a block model log-likelihood over partitions into k groups, then moves
+# that raise it until none does. `state` holds the partition `g`, the group sizes `n`, the
+# statistics of each block and its log-likelihood in `terms`. Moving species v from group a to b
+# changes only the 4k - 4 blocks in the rows and columns of a and b, by v's links to and from each
+# group: `move_gain!(state, v, b)` sums those links by group, computes the new terms of the changed
+# blocks into `state.saved` and returns the change in log-likelihood, without moving v, and
+# `accept!(state, v, b)` then moves v and stores the new terms. `reset!(state, g)` rebuilds the
+# statistics and terms of partition g.
+function anneal_partition!(rng::AbstractRNG, state, k::Integer; cooling, sweeps)
+    g = state.g
+    S = length(g)
+    current = 0.0  # log-likelihood relative to the starting partition
     best, bestll = copy(g), current
     T = 1.0
     while T > 1.0e-3
@@ -1020,37 +998,173 @@ function anneal_groups_likelihood(rng::AbstractRNG, A::AbstractMatrix{<:Integer}
             v = rand(rng, 1:S)
             b = rand(rng, 1:k)
             b == g[v] && continue
-            L2, n2 = move_counts(v, b)
-            new = total(L2, n2)
-            if new >= current || rand(rng) < exp((new - current) / T)
-                g[v], L, n, current = b, L2, n2, new
-                current > bestll && ((best, bestll) = (copy(g), current))
+            Δ = move_gain!(state, v, b)
+            if Δ >= 0 || rand(rng) < exp(Δ / T)
+                accept!(state, v, b)
+                current += Δ
+                current > bestll && (copyto!(best, g); bestll = current)
             end
         end
         T *= cooling
     end
     # moves that raise the likelihood, from the best partition found
-    g .= best
-    n = [count(==(r), g) for r in 1:k]
-    L = zeros(Int, k, k)
-    for i in 1:S, j in 1:S
-        A[i, j] != 0 && (L[g[i], g[j]] += 1)
-    end
-    current = total(L, n)
+    reset!(state, best)
     improved = true
     while improved
         improved = false
         for v in Random.shuffle(rng, 1:S), b in 1:k
             b == g[v] && continue
-            L2, n2 = move_counts(v, b)
-            new = total(L2, n2)
-            if new > current + 1.0e-10
-                g[v], L, n, current = b, L2, n2, new
+            if move_gain!(state, v, b) > 1.0e-10
+                accept!(state, v, b)
                 improved = true
             end
         end
     end
-    return g
+    return copy(g)
+end
+
+# The blocks (r, s) in the rows and columns of groups a and b are visited in the order of these
+# loops, by move_gain! when it saves their new terms and by accept! when it stores them
+function move_gain!(state, v, b)
+    a = state.g[v]
+    sum_links!(state, v)
+    k = length(state.n)
+    Δ, i = 0.0, 0
+    for s in 1:k, r in (a, b)
+        Δ += save_moved_term!(state, i += 1, r, s, a, b)
+    end
+    for r in 1:k, s in (a, b)
+        (r == a || r == b) && continue
+        Δ += save_moved_term!(state, i += 1, r, s, a, b)
+    end
+    return Δ
+end
+function save_moved_term!(state, i, r, s, a, b)
+    state.saved[i] = moved_term(state, r, s, a, b)
+    return state.saved[i] - state.terms[r, s]
+end
+
+function accept!(state, v, b)
+    a = state.g[v]
+    k = length(state.n)
+    i = 0
+    for s in 1:k, r in (a, b)
+        state.terms[r, s] = state.saved[i += 1]
+    end
+    for r in 1:k, s in (a, b)
+        (r == a || r == b) && continue
+        state.terms[r, s] = state.saved[i += 1]
+    end
+    apply_links!(state, a, b)
+    state.n[a] -= 1
+    state.n[b] += 1
+    state.g[v] = b
+    return state
+end
+
+# The statistic x of block (r, s) after moving a species from group a to b, given the sums of its
+# links to (out) and from (inn) each group and of its link to itself (self)
+moved_stat(x, r, s, a, b, out, inn, self) = x - (r == a) * out[s] + (r == b) * out[s] - (s == a) * inn[r] +
+    (s == b) * inn[r] + ((r == b && s == b) - (r == a && s == a)) * self
+moved_size(n, r, a, b) = n[r] - (r == a) + (r == b)
+
+# Add v's summed links to the blocks of group b and remove them from those of group a; the
+# links of v to members of a and b move between blocks of a and b alike
+function apply_moved!(X, a, b, out, inn, self)
+    k = size(X, 1)
+    for s in 1:k
+        X[a, s] -= out[s]
+        X[b, s] += out[s]
+    end
+    for r in 1:k
+        X[r, a] -= inn[r]
+        X[r, b] += inn[r]
+    end
+    X[a, a] -= self
+    X[b, b] += self
+    return X
+end
+
+# Recompute the term of every block
+function refresh_terms!(state)
+    k = length(state.n)
+    for r in 1:k, s in 1:k
+        state.terms[r, s] = block_term(state, r, s)
+    end
+    return state
+end
+
+# The links of each species to (out) and from (in) the others, without self-loops, with the
+# value of each link
+function link_lists(M::AbstractMatrix, T::Type)
+    S = size(M, 1)
+    out = [Tuple{Int, T}[(u, T(M[v, u])) for u in 1:S if u != v && M[v, u] != 0] for v in 1:S]
+    inn = [Tuple{Int, T}[(u, T(M[u, v])) for u in 1:S if u != v && M[u, v] != 0] for v in 1:S]
+    return out, inn
+end
+
+# The partition and block statistics of the group model: group sizes n and link counts L, with
+# the links of the species being moved summed by group in outL and inL
+mutable struct GroupModelState
+    g::Vector{Int}
+    n::Vector{Int}
+    L::Matrix{Int}
+    out::Vector{Vector{Tuple{Int, Int}}}
+    inn::Vector{Vector{Tuple{Int, Int}}}
+    self::Vector{Bool}
+    outL::Vector{Int}
+    inL::Vector{Int}
+    selfL::Int
+    terms::Matrix{Float64}
+    saved::Vector{Float64}
+end
+function GroupModelState(A::AbstractMatrix, g::AbstractVector{<:Integer}, k::Integer)
+    out, inn = link_lists(A, Int)
+    state = GroupModelState(
+        collect(g), zeros(Int, k), zeros(Int, k, k), out, inn, [A[v, v] != 0 for v in axes(A, 1)],
+        zeros(Int, k), zeros(Int, k), 0, zeros(k, k), zeros(4k)
+    )
+    return reset!(state, g)
+end
+function reset!(state::GroupModelState, g)
+    copyto!(state.g, g)
+    fill!(state.n, 0)
+    fill!(state.L, 0)
+    for v in eachindex(g)
+        state.n[g[v]] += 1
+        state.self[v] && (state.L[g[v], g[v]] += 1)
+        for (u, _) in state.out[v]
+            state.L[g[v], g[u]] += 1
+        end
+    end
+    return refresh_terms!(state)
+end
+block_term(state::GroupModelState, r, s) = block_loglik(state.L[r, s], state.n[r] * state.n[s])
+function sum_links!(state::GroupModelState, v)
+    (; g, outL, inL) = state
+    fill!(outL, 0)
+    fill!(inL, 0)
+    for (u, _) in state.out[v]
+        outL[g[u]] += 1
+    end
+    for (u, _) in state.inn[v]
+        inL[g[u]] += 1
+    end
+    state.selfL = state.self[v]
+    return state
+end
+function moved_term(state::GroupModelState, r, s, a, b)
+    L = moved_stat(state.L[r, s], r, s, a, b, state.outL, state.inL, state.selfL)
+    return block_loglik(L, moved_size(state.n, r, a, b) * moved_size(state.n, s, a, b))
+end
+apply_links!(state::GroupModelState, a, b) = apply_moved!(state.L, a, b, state.outL, state.inL, state.selfL)
+
+# Simulated annealing of the group model log-likelihood for k groups
+function anneal_groups_likelihood(rng::AbstractRNG, A::AbstractMatrix{<:Integer}, k::Integer; cooling, sweeps)
+    S = size(A, 1)
+    k == 1 && return ones(Int, S)
+    state = GroupModelState(A, rand(rng, 1:k, S), k)
+    return anneal_partition!(rng, state, k; cooling, sweeps)
 end
 
 """
@@ -1115,7 +1229,6 @@ function BlockStats(M::AbstractMatrix, g::AbstractVector{<:Integer}, k::Integer)
     s02 = length(nonzero) > 1 ? max(mean(abs2, nonzero .- mean(nonzero)), eps()) : 1.0
     return BlockStats(n, L, Σ, Σ2, s02, S)
 end
-pairs_in(stats::BlockStats, r, s) = r == s ? stats.n[r] * (stats.n[r] - 1) : stats.n[r] * stats.n[s]
 
 # The maximized log-likelihood of one block, with the shrunk variance
 function block_term(L, m, Σ, Σ2, s02)
@@ -1129,7 +1242,7 @@ end
 
 function block_fit(stats::BlockStats)
     k = length(stats.n)
-    m = [pairs_in(stats, r, s) for r in 1:k, s in 1:k]
+    m = [pairs_in(stats.n, r, s) for r in 1:k, s in 1:k]
     p = [m[r, s] > 0 ? stats.L[r, s] / m[r, s] : 0.0 for r in 1:k, s in 1:k]
     μ = [stats.L[r, s] > 0 ? stats.sum[r, s] / stats.L[r, s] : 0.0 for r in 1:k, s in 1:k]
     σ = [
@@ -1161,79 +1274,110 @@ function fit_block_model(
     ks = collect(k)
     all(x -> 1 <= x <= S, ks) || throw(ArgumentError("k must be between 1 and $S"))
     runs >= 1 || throw(ArgumentError("runs must be at least 1"))
+    # the best partition of each k, with its fit
     best_by_k = map(ks) do kk
         candidates = [anneal_block_model(rng, M, kk; cooling, sweeps) for _ in 1:runs]
-        candidates[argmax([block_model(M, c).loglik for c in candidates])]
+        fits = [block_model(M, c) for c in candidates]
+        b = argmax([f.loglik for f in fits])
+        (groups = candidates[b], fit = fits[b])
     end
-    icl = [block_model(M, g).icl for g in best_by_k]
-    groups = relabel(best_by_k[argmax(icl)])
-    fit = block_model(M, groups)
+    icl = [c.fit.icl for c in best_by_k]
+    b = argmax(icl)
+    groups = relabel(best_by_k[b].groups)
+    # relabelling keeps the order of first appearance, so only the labels change
+    fit = (; best_by_k[b].fit..., labels = collect(1:maximum(groups)))
     return (; groups, k = maximum(groups), fit..., icl_by_k = Dict(zip(ks, icl)))
 end
 fit_block_model(M::AbstractMatrix; kwargs...) = fit_block_model(Random.default_rng(), M; kwargs...)
 
-# Simulated annealing of the weighted block model log-likelihood for k groups, then moves that
-# raise it until none does; the block statistics are updated by each move
+# The partition and block statistics of the weighted block model, with the nonzero off-diagonal
+# entries of each species' row (out) and column (in), and those of the species being moved summed
+# by group: their number, sum and sum of squares
+struct BlockModelState
+    g::Vector{Int}
+    n::Vector{Int}
+    L::Matrix{Int}
+    sum::Matrix{Float64}
+    sumsq::Matrix{Float64}
+    s02::Float64
+    out::Vector{Vector{Tuple{Int, Float64}}}
+    inn::Vector{Vector{Tuple{Int, Float64}}}
+    outL::Vector{Int}
+    inL::Vector{Int}
+    outΣ::Vector{Float64}
+    inΣ::Vector{Float64}
+    outΣ2::Vector{Float64}
+    inΣ2::Vector{Float64}
+    terms::Matrix{Float64}
+    saved::Vector{Float64}
+end
+function BlockModelState(M::AbstractMatrix, g::AbstractVector{<:Integer}, k::Integer)
+    out, inn = link_lists(M, Float64)
+    s02 = BlockStats(M, g, k).s02
+    state = BlockModelState(
+        collect(g), zeros(Int, k), zeros(Int, k, k), zeros(k, k), zeros(k, k), s02, out, inn,
+        zeros(Int, k), zeros(Int, k), zeros(k), zeros(k), zeros(k), zeros(k), zeros(k, k), zeros(4k)
+    )
+    return reset!(state, g)
+end
+function reset!(state::BlockModelState, g)
+    copyto!(state.g, g)
+    fill!(state.n, 0)
+    fill!(state.L, 0)
+    fill!(state.sum, 0)
+    fill!(state.sumsq, 0)
+    for v in eachindex(g)
+        state.n[g[v]] += 1
+        for (u, x) in state.out[v]
+            state.L[g[v], g[u]] += 1
+            state.sum[g[v], g[u]] += x
+            state.sumsq[g[v], g[u]] += x^2
+        end
+    end
+    return refresh_terms!(state)
+end
+pairs_in(n, r, s) = r == s ? n[r] * (n[r] - 1) : n[r] * n[s]
+block_term(state::BlockModelState, r, s) =
+    block_term(state.L[r, s], pairs_in(state.n, r, s), state.sum[r, s], state.sumsq[r, s], state.s02)
+function sum_links!(state::BlockModelState, v)
+    g = state.g
+    fill!(state.outL, 0)
+    fill!(state.inL, 0)
+    fill!(state.outΣ, 0)
+    fill!(state.inΣ, 0)
+    fill!(state.outΣ2, 0)
+    fill!(state.inΣ2, 0)
+    for (u, x) in state.out[v]
+        state.outL[g[u]] += 1
+        state.outΣ[g[u]] += x
+        state.outΣ2[g[u]] += x^2
+    end
+    for (u, x) in state.inn[v]
+        state.inL[g[u]] += 1
+        state.inΣ[g[u]] += x
+        state.inΣ2[g[u]] += x^2
+    end
+    return state
+end
+function moved_term(state::BlockModelState, r, s, a, b)
+    L = moved_stat(state.L[r, s], r, s, a, b, state.outL, state.inL, 0)
+    Σ = moved_stat(state.sum[r, s], r, s, a, b, state.outΣ, state.inΣ, 0.0)
+    Σ2 = moved_stat(state.sumsq[r, s], r, s, a, b, state.outΣ2, state.inΣ2, 0.0)
+    n_r, n_s = moved_size(state.n, r, a, b), moved_size(state.n, s, a, b)
+    m = r == s ? n_r * (n_r - 1) : n_r * n_s
+    return block_term(L, m, Σ, Σ2, state.s02)
+end
+function apply_links!(state::BlockModelState, a, b)
+    apply_moved!(state.L, a, b, state.outL, state.inL, 0)
+    apply_moved!(state.sum, a, b, state.outΣ, state.inΣ, 0.0)
+    apply_moved!(state.sumsq, a, b, state.outΣ2, state.inΣ2, 0.0)
+    return state
+end
+
+# Simulated annealing of the weighted block model log-likelihood for k groups
 function anneal_block_model(rng::AbstractRNG, M::AbstractMatrix, k::Integer; cooling, sweeps)
     S = size(M, 1)
     k == 1 && return ones(Int, S)
-    g = rand(rng, 1:k, S)
-    stats = BlockStats(M, g, k)
-    total(st) = sum(block_term(st.L[r, s], pairs_in(st, r, s), st.sum[r, s], st.sumsq[r, s], st.s02) for r in 1:k, s in 1:k)
-    # the statistics after moving v to group b
-    function moved(st, v, b)
-        a = g[v]
-        L, Σ, Σ2, n = copy(st.L), copy(st.sum), copy(st.sumsq), copy(st.n)
-        for u in 1:S
-            u == v && continue
-            c = g[u]
-            # only v changes group: its entries move from block (a, c) to (b, c), and (c, a) to (c, b)
-            if M[v, u] != 0
-                x = float(M[v, u])
-                L[a, c] -= 1; Σ[a, c] -= x; Σ2[a, c] -= x^2
-                L[b, c] += 1; Σ[b, c] += x; Σ2[b, c] += x^2
-            end
-            if M[u, v] != 0
-                x = float(M[u, v])
-                L[c, a] -= 1; Σ[c, a] -= x; Σ2[c, a] -= x^2
-                L[c, b] += 1; Σ[c, b] += x; Σ2[c, b] += x^2
-            end
-        end
-        n[a] -= 1; n[b] += 1
-        return BlockStats(n, L, Σ, Σ2, st.s02, S)
-    end
-    current = total(stats)
-    best, bestll = copy(g), current
-    T = 1.0
-    while T > 1.0e-3
-        for _ in 1:(sweeps * S)
-            v = rand(rng, 1:S)
-            b = rand(rng, 1:k)
-            b == g[v] && continue
-            new_stats = moved(stats, v, b)
-            new = total(new_stats)
-            if new >= current || rand(rng) < exp((new - current) / T)
-                g[v], stats, current = b, new_stats, new
-                current > bestll && ((best, bestll) = (copy(g), current))
-            end
-        end
-        T *= cooling
-    end
-    g .= best
-    stats = BlockStats(M, g, k)
-    current = total(stats)
-    improved = true
-    while improved
-        improved = false
-        for v in Random.shuffle(rng, 1:S), b in 1:k
-            b == g[v] && continue
-            new_stats = moved(stats, v, b)
-            new = total(new_stats)
-            if new > current + 1.0e-10
-                g[v], stats, current = b, new_stats, new
-                improved = true
-            end
-        end
-    end
-    return copy(g)
+    state = BlockModelState(M, rand(rng, 1:k, S), k)
+    return anneal_partition!(rng, state, k; cooling, sweeps)
 end
