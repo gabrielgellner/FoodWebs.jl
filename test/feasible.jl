@@ -90,8 +90,10 @@ end
     web = niche_network(Xoshiro(30), 10, 0.2; basal_paths = true)
     x = exp10.(range(-3, 3; length = 10))
     fc = FeasibleCommunities(web, x; efficiency = (0.05, 0.3), self_share = (0.0, 0.5), per_capita_bounds = (0.0, 2.0))
-    P, Q = halfspaces(fc), halfspaces(fc; per_capita = true)
+    P, Q = halfspaces(fc), per_capita_halfspaces(fc)
     @test Q.scale == [c.kind === :growth ? 1.0 : 1 / x[c.j] for c in coordinates(fc)]
+    # the deprecated keyword gives the same polytope
+    @test halfspaces(fc; per_capita = true) == Q
     @test all(r -> sqrt(sum(abs2, r)) ≈ 1, eachrow(Q.A)) && all(r -> sqrt(sum(abs2, r)) ≈ 1, eachrow(Q.C))
     # per capita bounds are plain bounds on φ
     interactions = [c.kind !== :growth for c in coordinates(fc)]

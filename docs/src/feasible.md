@@ -109,7 +109,7 @@ res.converged, stable
 ```
 
 The chains run in the per capita coordinates `B = A diag(x)` of
-[`halfspaces`](@ref)`(fc; per_capita = true)`, where every equilibrium row has coefficients ±1,
+[`per_capita_halfspaces`](@ref), where every equilibrium row has coefficients ±1,
 and the points come back in the magnitudes of `A`. In the magnitudes themselves the equilibrium
 rows have the biomasses as coefficients, and when these span orders of magnitude the chains
 leave the polytope: at the observed biomasses of Tuesday Lake in 1984 the points broke the
@@ -186,6 +186,7 @@ draw_growth_rates
 FeasibleCommunities
 coordinates
 halfspaces
+per_capita_halfspaces
 interaction_matrix
 growth_rates
 community_matrix

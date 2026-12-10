@@ -250,24 +250,38 @@ coordinates(fc::FeasibleCommunities) = fc.coordinates
 coordinate_sign(c) = c.kind === :gain ? 1 : -1
 
 """
-    halfspaces(fc::FeasibleCommunities; per_capita = false)
+    halfspaces(fc::FeasibleCommunities)
 
 The polytope of `fc` as `(lower, upper, A, b, C, d)`: `lower .≤ θ .≤ upper`, `A θ .≤ b` and
 `C θ .== d`, the form of PolytopeSamplers.jl, with `θ` in the order of [`coordinates`](@ref). The
 equilibrium rows `r + A x = 0` come first in `C`, then fixed efficiencies and shares; efficiency
-and share bands are in `A`.
-
-With `per_capita = true`, the polytope is in the per capita coordinates `φ = θ ./ scale`: the
-entries of `A diag(x)` for the interactions (`scale[k] = 1 / x_j` for the coordinate of `A[i, j]`)
-and the growth rates themselves (`scale[k] = 1`). The result also holds `scale`, and every row of
-`A` and `C` has unit length. In these coordinates the equilibrium rows `r_i + Σ_j ±φ_k = 0` have
-coefficients ±1 whatever the biomasses, while in `θ` they have coefficients `x_j`, which can span
-orders of magnitude. The map is diagonal, so it takes the uniform distribution on one polytope to
-the uniform distribution on the other.
+and share bands are in `A`. [`per_capita_halfspaces`](@ref) gives the polytope in per capita
+coordinates.
 """
 function halfspaces(fc::FeasibleCommunities; per_capita::Bool = false)
+    if per_capita
+        Base.depwarn(
+            "`halfspaces(fc; per_capita = true)` is deprecated, use `per_capita_halfspaces(fc)` instead.", :halfspaces
+        )
+        return per_capita_halfspaces(fc)
+    end
+    return theta_halfspaces(fc)
+end
+
+"""
+    per_capita_halfspaces(fc::FeasibleCommunities)
+
+The polytope of `fc` in the per capita coordinates `φ = θ ./ scale`, as
+`(lower, upper, A, b, C, d, scale)` in the form of [`halfspaces`](@ref): the entries of
+`A diag(x)` for the interactions (`scale[k] = 1 / x_j` for the coordinate of `A[i, j]`) and the
+growth rates themselves (`scale[k] = 1`). Every row of `A` and `C` has unit length. In these
+coordinates the equilibrium rows `r_i + Σ_j ±φ_k = 0` have coefficients ±1 whatever the
+biomasses, while in `θ` they have coefficients `x_j`, which can span orders of magnitude. The map
+is diagonal, so it takes the uniform distribution on one polytope to the uniform distribution on
+the other.
+"""
+function per_capita_halfspaces(fc::FeasibleCommunities)
     P = theta_halfspaces(fc)
-    per_capita || return P
     scale = [c.kind === :growth ? 1.0 : 1 / fc.x[c.j] for c in fc.coordinates]
     A, C = P.A .* scale', P.C .* scale'
     nA = [sqrt(sum(abs2, row)) for row in eachrow(A)]
@@ -783,7 +797,7 @@ exactly on each chord, several times faster than the slice sampling of a general
 more reliable in convergence. `exact = false` uses the general density. A tilt with `rate ≤ 0` on
 an unbounded polytope throws an `ArgumentError`, as its density does not normalize.
 
-The chains run in the per capita coordinates of [`halfspaces`](@ref)`(fc; per_capita = true)`
+The chains run in the per capita coordinates of [`per_capita_halfspaces`](@ref)
 (`per_capita = true`) or in the coordinates of `fc` (`false`), and the points are mapped back to
 the coordinates of `fc`. When the biomasses span orders of magnitude, the equilibrium rows in the
 coordinates of `fc` have coefficients of that range, and chains run in them can leave the
