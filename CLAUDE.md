@@ -24,8 +24,11 @@ predictions. The research code in
 - `src/flow_networks.jl`: `FlowNetwork` (from a flow matrix or an edge list, as linear inverse
   models give flows) and ecological network analysis of flows at steady
   state (throughflow, Finn's cycling index, path length, ascendency, mixed trophic impact,
-  flow-weighted trophic levels and omnivory); `test/fixtures/make_flow_indices.R` computes the
-  indices of the Chesapeake Bay network with enaR and NetIndices.
+  flow-weighted trophic levels and omnivory), energy budgets, and the community matrix of the
+  linear-feeding model with the flows at equilibrium (de Ruiter et al. 1995, Neutel & Thorne 2014);
+  `test/fixtures/make_flow_indices.R` computes the indices of the Chesapeake Bay network with enaR
+  and NetIndices, and `make_flow_jacobian.R` the community matrices of a hand-made web and of
+  limcat's Keuka Lake LIM with fwstability.
 - `src/feasible.jl`: `FeasibleCommunities`, the polytope of Lotka–Volterra parameters with a
   given equilibrium, its structure without a solver, and priors on it.
 - `src/compartments.jl`: modularity of partitions of webs and weight matrices, and partition
