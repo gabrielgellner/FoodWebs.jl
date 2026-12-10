@@ -24,13 +24,20 @@ function lotka_volterra_jacobian!(J, x, p, t)
     return nothing
 end
 
-function FoodWebs.lotka_volterra_problem(A::AbstractMatrix, r::AbstractVector, x0::AbstractVector, tspan)
+# The problem with the species marked `present` taking part. The public problem marks every
+# species, so it stays correct when `remake` or an `EnsembleProblem` changes `u0`; the
+# integration with extinctions marks the species above their thresholds and unmarks each as it
+# goes extinct.
+function lotka_volterra_problem(A::AbstractMatrix, r::AbstractVector, x0::AbstractVector, tspan, present)
     S = length(x0)
     size(A) == (S, S) && length(r) == S ||
         throw(DimensionMismatch("A must be $S × $S and r of length $S for $S species, got $(size(A)) and $(length(r))"))
     f = ODEFunction(lotka_volterra_rhs!; jac = lotka_volterra_jacobian!)
-    p = (A = float.(A), r = float.(collect(r)), present = collect(x0 .> 0))
+    p = (A = float.(A), r = float.(collect(r)), present)
     return ODEProblem(f, float.(collect(x0)), float.(tspan), p)
+end
+function FoodWebs.lotka_volterra_problem(A::AbstractMatrix, r::AbstractVector, x0::AbstractVector, tspan)
+    return lotka_volterra_problem(A, r, x0, tspan, fill(true, length(x0)))
 end
 function FoodWebs.lotka_volterra_problem(community::NamedTuple, x0::AbstractVector, tspan)
     return FoodWebs.lotka_volterra_problem(community.A, community.r, x0, tspan)
@@ -79,7 +86,7 @@ function FoodWebs.lotka_volterra(
     )
     S = length(x0)
     per_capita(x, p, i) = r[i] + sum(A[i, j] * x[j] for j in 1:S if p.present[j])
-    problem(start) = FoodWebs.lotka_volterra_problem(A, r, start, tspan)
+    problem(start) = lotka_volterra_problem(A, r, start, tspan, collect(start .> 0))
     return integrate_with_extinctions(alg, problem, per_capita, x0, tspan, extinction_threshold; kwargs...)
 end
 function FoodWebs.lotka_volterra(alg, community::NamedTuple, x0::AbstractVector, tspan; kwargs...)
@@ -134,17 +141,17 @@ function type2_jacobian!(J, x, p, t)
     return nothing
 end
 
-function FoodWebs.type2_problem(m::TypeIIModel, x0::AbstractVector, tspan)
+function type2_problem(m::TypeIIModel, x0::AbstractVector, tspan, present)
     length(x0) == length(m.x) || throw(DimensionMismatch("x0 must have length $(length(m.x))"))
     f = ODEFunction(type2_rhs!; jac = type2_jacobian!)
-    p = (model = m, present = collect(x0 .> 0))
-    return ODEProblem(f, float.(collect(x0)), float.(tspan), p)
+    return ODEProblem(f, float.(collect(x0)), float.(tspan), (model = m, present))
 end
+FoodWebs.type2_problem(m::TypeIIModel, x0::AbstractVector, tspan) = type2_problem(m, x0, tspan, fill(true, length(x0)))
 
 function FoodWebs.type2_dynamics(alg, m::TypeIIModel, x0::AbstractVector, tspan; extinction_threshold = 1.0e-9, kwargs...)
     g = zeros(length(m.x))
     per_capita(x, p, i) = FoodWebs.type2_per_capita!(g, p.present .* x, m, p.present)[i]
-    problem(start) = FoodWebs.type2_problem(m, start, tspan)
+    problem(start) = type2_problem(m, start, tspan, collect(start .> 0))
     return integrate_with_extinctions(alg, problem, per_capita, x0, tspan, extinction_threshold; kwargs...)
 end
 

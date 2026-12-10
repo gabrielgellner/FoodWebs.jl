@@ -69,6 +69,14 @@ dynamics_communities(seed) = FeasibleCommunities(
     @test Jx ≈ reduce(hcat, (f(x .+ h .* (1:5 .== j)) .- f(x)) ./ h for j in 1:5) rtol = 1.0e-5
     @test Jx ≈ Diagonal(r .+ A * x) + Diagonal(x) * A
 
+    # a problem remade with a new initial state is the problem built from it, even for species
+    # that were 0 in the first
+    A, r = [-1.0 -0.5; 0.4 -0.1], [1.0, -0.1]
+    x1 = [1.0, 0.5]
+    solve(prob) = SciMLBase.solve(prob, Tsit5(); saveat = 0:1:10, abstol = 1.0e-12, reltol = 1.0e-10)
+    remade = SciMLBase.remake(lotka_volterra_problem(A, r, [1.0, 0.0], (0.0, 10.0)); u0 = x1)
+    @test solve(remade).u ≈ solve(lotka_volterra_problem(A, r, x1, (0.0, 10.0))).u
+
     # a consumer without prey declines as x0 exp(r t) and goes extinct when it reaches the
     # threshold; one starting below the threshold is absent from the start
     s = lotka_volterra(

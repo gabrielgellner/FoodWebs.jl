@@ -119,6 +119,10 @@ end
         maximum(abs.(p.deviation .- p.linear))
     )
     @test 5 < err(1.0e-3) / err(1.0e-4) < 20
+    # a problem remade with a new initial state is the problem built from it
+    solve(prob) = SciMLBase.solve(prob, Rodas5P(); saveat = 0:1:10, abstol = 1.0e-12, reltol = 1.0e-10)
+    remade = SciMLBase.remake(type2_problem(m, [1.0, 0.0], (0.0, 10.0)); u0 = [1.0, 0.5])
+    @test solve(remade).u ≈ solve(type2_problem(m, [1.0, 0.5], (0.0, 10.0))).u
     # a predator without its prey declines and goes extinct
     s = type2_dynamics(Rodas5P(), m, [0.0, 1.0], (0.0, 200.0); extinction_threshold = 1.0e-6)
     @test s.survivors == [false, false]
