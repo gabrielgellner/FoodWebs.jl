@@ -10,7 +10,10 @@ const EXTENSIONS = (
     ),
     (
         name = :FoodWebsSciMLBaseExt, load = "`using SciMLBase` and a solver package such as OrdinaryDiffEqTsit5",
-        functions = (lotka_volterra_problem, lotka_volterra_dynamics, pulse_response, type2_problem, type2_dynamics),
+        functions = (
+            lotka_volterra_problem, lotka_volterra_dynamics, pulse_response, type2_problem, type2_dynamics,
+            response_problem, response_dynamics,
+        ),
     ),
     (
         name = :FoodWebsMakieExt, load = "a Makie backend, such as `using CairoMakie`",

@@ -157,7 +157,10 @@ point and responses of a chosen shape at the equilibrium: saturation (`handling_
 (`mortality`) and an Allee effect on growth (`allee`). [`elasticities`](@ref) gives the elasticity
 of every flow to every density, and [`community_matrix`](@ref community_matrix(::ResponseModel))
 the Jacobian built from them. [`response_rhs!`](@ref) is the right-hand side for an ODE solver,
-and [`scale_attack`](@ref) multiplies every attack rate, for sweeps of interaction strength.
+[`response_problem`](@ref) the `ODEProblem`, [`response_dynamics`](@ref) integrates with
+extinctions as [`lotka_volterra_dynamics`](@ref) does, and [`pulse_response`](@ref) follows a pulse
+away from the equilibrium. [`scale_attack`](@ref) multiplies every attack rate, for sweeps of
+interaction strength.
 
 A type III response raises the elasticity of predation to its prey above 1, so a rare prey escapes
 its predator. Saturated at `τ = 0.2`, the stable communities above lose stability with type II
@@ -182,6 +185,8 @@ response_model
 elasticities
 community_matrix(::ResponseModel)
 response_rhs!
+response_problem
+response_dynamics
 scale_attack
 handling_fractions(::ResponseModel, ::AbstractVector)
 ```

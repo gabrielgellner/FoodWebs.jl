@@ -51,7 +51,7 @@ export ExponentialTilt, draw_growth_rates, feasible_growth_rates, mean_coordinat
 include("type2.jl")
 export TypeIIModel, handling_fractions, type2_dynamics, type2_model, type2_problem
 include("responses.jl")
-export ResponseModel, elasticities, response_model, response_rhs!, scale_attack
+export ResponseModel, elasticities, response_dynamics, response_model, response_problem, response_rhs!, scale_attack
 
 include("motifs.jl")
 export motif_census, motif_ids, motif_name, motif_roles, motif_zscores, rewire_links

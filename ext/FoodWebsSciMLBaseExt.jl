@@ -1,6 +1,7 @@
 module FoodWebsSciMLBaseExt
 
-using FoodWebs: FoodWebs, TypeIIModel, community_matrix, lotka_volterra_dynamics, type2_dynamics
+using FoodWebs: FoodWebs, ResponseModel, TypeIIModel, community_matrix, lotka_volterra_dynamics, response_dynamics,
+    type2_dynamics
 using LinearAlgebra: Diagonal, norm
 using SciMLBase: SciMLBase, ODEFunction, ODEProblem, VectorContinuousCallback
 
@@ -174,6 +175,29 @@ end
 function FoodWebs.pulse_response(alg, m::TypeIIModel, δ::AbstractVector, times; kwargs...)
     length(δ) == length(m.x) || throw(DimensionMismatch("δ has length $(length(δ)), the model has $(length(m.x)) species"))
     integrate(x0, tmax) = type2_dynamics(alg, m, x0, (0.0, tmax); saveat = times, kwargs...)
+    return response(integrate, community_matrix(m), m.x, δ, times)
+end
+
+# The general response model with absent species taking no part, as for Lotka–Volterra. Stiff
+# solvers differentiate the right-hand side, which takes dual numbers.
+response_problem_rhs!(dx, x, p, t) = (FoodWebs.response_rates!(dx, x, p.model, p.present); nothing)
+
+function response_problem(m::ResponseModel, x0::AbstractVector, tspan, present)
+    length(x0) == length(m.x) || throw(DimensionMismatch("x0 must have length $(length(m.x))"))
+    return ODEProblem(response_problem_rhs!, float.(collect(x0)), float.(tspan), (model = m, present))
+end
+FoodWebs.response_problem(m::ResponseModel, x0::AbstractVector, tspan) = response_problem(m, x0, tspan, fill(true, length(x0)))
+
+function FoodWebs.response_dynamics(alg, m::ResponseModel, x0::AbstractVector, tspan; extinction_threshold = 1.0e-9, kwargs...)
+    rates = zeros(length(m.x))
+    per_capita(x, p, i) = FoodWebs.response_rates!(rates, x, m, p.present)[i] / x[i]
+    problem(start) = response_problem(m, start, tspan, collect(start .> 0))
+    return integrate_with_extinctions(alg, problem, per_capita, x0, tspan, extinction_threshold; kwargs...)
+end
+
+function FoodWebs.pulse_response(alg, m::ResponseModel, δ::AbstractVector, times; kwargs...)
+    length(δ) == length(m.x) || throw(DimensionMismatch("δ has length $(length(δ)), the model has $(length(m.x)) species"))
+    integrate(x0, tmax) = response_dynamics(alg, m, x0, (0.0, tmax); saveat = times, kwargs...)
     return response(integrate, community_matrix(m), m.x, δ, times)
 end
 
