@@ -371,5 +371,9 @@ end
     @test logdensity(prior, fc, θ) ≈ expected
     # outside the polytope
     @test logdensity(prior, fc, θ .+ 1) == -Inf
+    # with the polytope built once
+    @test logdensity(prior, fc, θ; polytope = P) == logdensity(prior, fc, θ)
+    @test logdensity(prior, fc, θ .+ 1; polytope = P) == -Inf
+    @test_throws DimensionMismatch logdensity(prior, fc, θ[2:end])
     @test CommunityPrior(; interaction = Exponential(1.0), gain = Exponential(2.0)).gain == Exponential(2.0)
 end

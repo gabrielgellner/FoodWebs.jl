@@ -23,17 +23,42 @@ Base.isempty(fc::FeasibleCommunities; kwargs...) = isempty(Polytope(fc); kwargs.
 # The log density of a prior and its gradient on the sampled coordinates φ, with θ = scale .* φ,
 # without the feasibility check of `logdensity`, as the sampler only proposes points of the
 # polytope. The map is diagonal and constant, so the density in φ is that of θ up to a constant.
+#
+# The coordinates are grouped by distribution, each group a distribution with the indices of its
+# coordinates and their positions within their kind, so the sums over a tuple of groups dispatch
+# at compile time.
 function prior_target(w::Warmup, prior::CommunityPrior, fc::FeasibleCommunities, scale)
-    dists = [FoodWebs.coordinate_distribution(prior, fc, c) for c in coordinates(fc)]
-    active = [k for k in eachindex(dists) if dists[k] !== nothing]
+    coords = coordinates(fc)
     positions = FoodWebs.kind_positions(fc)
-    ℓ(φ) = sum((FoodWebs.coordinate_logpdf(dists[k], scale[k] * φ[k], positions[k]) for k in active); init = 0.0)
+    consumer(c) = any(fc.eats[:, c.i])
+    growth = if prior.growth isa NamedTuple
+        ((prior.growth.basal, c -> c.kind === :growth && !consumer(c)), (prior.growth.consumer, c -> c.kind === :growth && consumer(c)))
+    else
+        ((prior.growth, c -> c.kind === :growth),)
+    end
+    kinds = (
+        (prior.loss, c -> c.kind === :loss), (prior.gain, c -> c.kind === :gain),
+        (prior.self_regulation, c -> c.kind === :self), growth...,
+    )
+    groups = map(kinds) do (d, member)
+        ks = findall(member, coords)
+        (dist = d, ks, positions = positions[ks])
+    end
+    return prior_target(w, filter(g -> g.dist !== nothing && !isempty(g.ks), groups), scale)
+end
+function prior_target(w::Warmup, groups::Tuple, scale::Vector{Float64})
+    group_logpdf(g, φ) = sum(
+        (FoodWebs.coordinate_logpdf(g.dist, scale[k] * φ[k], j) for (k, j) in zip(g.ks, g.positions)); init = 0.0
+    )
+    ℓ(φ) = sum(g -> group_logpdf(g, φ), groups; init = 0.0)
     gradient(d::ExponentialTilt, x, j) = -FoodWebs.tilt_rate(d, j)
     gradient(d, x, j) = gradlogpdf(d, x)
     function ∇ℓ(g, φ)
         fill!(g, 0)
-        for k in active
-            g[k] = scale[k] * gradient(dists[k], scale[k] * φ[k], positions[k])
+        foreach(groups) do group
+            for (k, j) in zip(group.ks, group.positions)
+                g[k] = scale[k] * gradient(group.dist, scale[k] * φ[k], j)
+            end
         end
         return g
     end

@@ -153,6 +153,22 @@ end
     @test logdensity(tilt, fc, θ) ≈ -2 * sum(θ[kinds .== :loss]) - (-θ[gains[1]] + 3θ[gains[2]])
     @test_throws DimensionMismatch logdensity(CommunityPrior(; loss = ExponentialTilt([1.0])), fc, θ)
 
+    # the sampler's density in per capita coordinates is logdensity up to a constant, with one
+    # distribution shared by several kinds counted once for each coordinate
+    ext = Base.get_extension(FoodWebs, :FoodWebsPolytopeSamplersExt)
+    allocations(f, x) = (f(x); @allocated f(x))
+    w, scale, _ = ext.feasible_warmup(Xoshiro(43), fc, true)
+    θ2 = sample_communities(Xoshiro(44), fc; target_ess = 200).points[:, 2]
+    for prior in (
+            CommunityPrior(; interaction = Exponential(1.0)),
+            CommunityPrior(; loss = Exponential(2.0), gain = Uniform(0, 5), self_regulation = Exponential(1.0)),
+            tilt,
+        )
+        ℓ = ext.prior_target(w, prior, fc, scale).logdensity.f
+        @test ℓ(θ ./ scale) - ℓ(θ2 ./ scale) ≈ logdensity(prior, fc, θ) - logdensity(prior, fc, θ2)
+        @test allocations(ℓ, θ ./ scale) == 0
+    end
+
     # the uniform means, and a tilt of rate 0 gives them
     means = mean_coordinates(Xoshiro(41), fc; target_ess = 2000)
     @test length(means.coordinate) == n && length(means.loss) == count(==(:loss), kinds)

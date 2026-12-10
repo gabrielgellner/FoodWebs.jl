@@ -69,6 +69,21 @@ dynamics_communities(seed) = FeasibleCommunities(
     @test Jx ≈ reduce(hcat, (f(x .+ h .* (1:5 .== j)) .- f(x)) ./ h for j in 1:5) rtol = 1.0e-5
     @test Jx ≈ Diagonal(r .+ A * x) + Diagonal(x) * A
 
+    # with absent species, the rates and Jacobian of the species present ignore the abundances of
+    # the absent ones, and neither allocates
+    ext = Base.get_extension(FoodWebs, :FoodWebsSciMLBaseExt)
+    present = [true, false, true, true, false]
+    prob = ext.lotka_volterra_problem(A, r, x, (0.0, 1.0), present)
+    y = present .* x
+    dx = similar(x)
+    prob.f(dx, x, prob.p, 0.0)
+    @test dx ≈ y .* (r .+ A * y)
+    prob.f.jac(Jx, x, prob.p, 0.0)
+    @test Jx ≈ Diagonal(present .* (r .+ A * y)) + Diagonal(y) * A * Diagonal(present)
+    allocations(f!, out, x, p) = (f!(out, x, p, 0.0); @allocated f!(out, x, p, 0.0))
+    @test allocations(prob.f.f, dx, x, prob.p) == 0
+    @test allocations(prob.f.jac, Jx, x, prob.p) == 0
+
     # a problem remade with a new initial state is the problem built from it, even for species
     # that were 0 in the first
     A, r = [-1.0 -0.5; 0.4 -0.1], [1.0, -0.1]
