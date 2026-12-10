@@ -12,6 +12,8 @@ using Random: Xoshiro
     @test numerical_abscissa(A1) ≈ -1.0
     # symmetric part [-1 7.5; 7.5 -10] has largest eigenvalue (-11 + √306) / 2
     @test numerical_abscissa(A2) ≈ (-11 + sqrt(306)) / 2
+    # a complex matrix: the Hermitian part of [i 1; 0 i] is [0 1/2; 1/2 0]
+    @test numerical_abscissa([im 1; 0 im]) ≈ 1 / 2
 
     # complex eigenvalues: rotation with damping
     @test spectral_abscissa([-0.5 -2.0; 2.0 -0.5]) ≈ -0.5

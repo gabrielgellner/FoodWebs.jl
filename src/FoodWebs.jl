@@ -3,7 +3,7 @@ module FoodWebs
 using Distributions: Beta, Distribution, Uniform, logpdf, sample
 using Graphs: DiGraph, Graph, add_edge!, gdistances, has_path, is_connected, strongly_connected_components,
     vertices, weakly_connected_components
-using LinearAlgebra: Diagonal, I, LinearAlgebra, Symmetric, diag, diagind, diagm, eigmax, eigvals, opnorm
+using LinearAlgebra: Diagonal, Hermitian, I, LinearAlgebra, diag, diagind, diagm, eigmax, eigvals, opnorm
 using Random: AbstractRNG, Random
 using SpecialFunctions: gamma
 using Statistics: cov, mean, quantile, std
