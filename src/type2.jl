@@ -178,22 +178,11 @@ function type2_model(
         fc::FeasibleCommunities, θ::AbstractVector{<:Real}; handling = nothing, handling_fraction = nothing,
         max_consumption = nothing, match_jacobian::Bool = false
     )
-    length(θ) == length(fc.coordinates) ||
-        throw(DimensionMismatch("expected $(length(fc.coordinates)) coordinates, got $(length(θ))"))
     count(!isnothing, (handling, handling_fraction, max_consumption)) == 1 ||
         throw(ArgumentError("give exactly one of handling, handling_fraction and max_consumption"))
     S = length(fc.x)
     x = fc.x
-    λ, γ, σ = zeros(S, S), zeros(S, S), zeros(S)
-    for (k, c) in enumerate(fc.coordinates)
-        c.kind === :loss && (λ[c.i, c.j] = θ[k])
-        c.kind === :gain && (γ[c.j, c.i] = θ[k])
-        c.kind === :self && (σ[c.i] = θ[k])
-    end
-    for i in 1:S, j in 1:S
-        γ[i, j] > 0 && λ[i, j] == 0 &&
-            throw(ArgumentError("the link from $i to $j has a gain and no loss, which no flux can carry"))
-    end
+    λ, γ, σ = link_rates(fc, θ; carried = true)
     e = [λ[i, j] > 0 ? γ[i, j] / λ[i, j] : 0.0 for i in 1:S, j in 1:S]
     # each predator's consumption per unit biomass at the equilibrium
     intake = [sum(λ[k, j] * x[k] for k in 1:S) for j in 1:S]

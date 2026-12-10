@@ -98,20 +98,9 @@ function response_model(
         fc::FeasibleCommunities, θ::AbstractVector{<:Real}; handling_fraction = 0, hill = 1, switching = 0,
         interference = 0, mortality = 2, allee = 0
     )
-    length(θ) == length(fc.coordinates) ||
-        throw(DimensionMismatch("expected $(length(fc.coordinates)) coordinates, got $(length(θ))"))
     S = length(fc.x)
     x = Vector{Float64}(fc.x)
-    λ, γ, σ = zeros(S, S), zeros(S, S), zeros(S)
-    for (k, c) in enumerate(fc.coordinates)
-        c.kind === :loss && (λ[c.i, c.j] = θ[k])
-        c.kind === :gain && (γ[c.j, c.i] = θ[k])
-        c.kind === :self && (σ[c.i] = θ[k])
-    end
-    for i in 1:S, j in 1:S
-        γ[i, j] > 0 && λ[i, j] == 0 &&
-            throw(ArgumentError("the link from $i to $j has a gain and no loss, which no flux can carry"))
-    end
+    λ, γ, σ = link_rates(fc, θ; carried = true)
     r = growth_rates(fc, θ)
     τ = per_species(handling_fraction, S, "handling_fraction")
     b = per_species(hill, S, "hill")

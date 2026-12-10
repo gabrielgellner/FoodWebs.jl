@@ -425,8 +425,7 @@ The interaction matrix `A` at the point `θ` of `fc`: each entry the sum of its 
 minus its loss coordinates, and minus the self-regulation on the diagonal.
 """
 function interaction_matrix(fc::FeasibleCommunities, θ::AbstractVector{<:Real})
-    length(θ) == length(fc.coordinates) ||
-        throw(DimensionMismatch("expected $(length(fc.coordinates)) coordinates, got $(length(θ))"))
+    check_point(fc, θ)
     S = length(fc.x)
     A = zeros(S, S)
     for (k, c) in enumerate(fc.coordinates)
@@ -459,12 +458,34 @@ The biomass flux on each feeding link at the point `θ`, `F[prey, predator] = λ
 the rate at which the prey loses biomass to the predator.
 """
 function fluxes(fc::FeasibleCommunities, θ::AbstractVector{<:Real})
+    λ, _, _ = link_rates(fc, θ)
+    return λ .* fc.x .* fc.x'
+end
+
+# A point θ of fc has one value per coordinate
+function check_point(fc::FeasibleCommunities, θ)
+    length(θ) == length(fc.coordinates) ||
+        throw(DimensionMismatch("expected $(length(fc.coordinates)) coordinates, got $(length(θ))"))
+    return nothing
+end
+
+# The loss rates λ[prey, predator], gains γ[predator, prey] and self-regulation σ at the point θ
+# of fc. With `carried = true`, a gain on a link with no loss throws, as no flux can carry it.
+function link_rates(fc::FeasibleCommunities, θ; carried::Bool = false)
+    check_point(fc, θ)
     S = length(fc.x)
-    F = zeros(S, S)
+    λ, γ, σ = zeros(S, S), zeros(S, S), zeros(S)
     for (k, c) in enumerate(fc.coordinates)
-        c.kind === :loss && (F[c.i, c.j] = θ[k] * fc.x[c.i] * fc.x[c.j])
+        c.kind === :loss && (λ[c.i, c.j] = θ[k])
+        c.kind === :gain && (γ[c.j, c.i] = θ[k])
+        c.kind === :self && (σ[c.i] = θ[k])
     end
-    return F
+    carried || return λ, γ, σ
+    for i in 1:S, j in 1:S
+        γ[i, j] > 0 && λ[i, j] == 0 &&
+            throw(ArgumentError("the link from $i to $j has a gain and no loss, which no flux can carry"))
+    end
+    return λ, γ, σ
 end
 
 """
