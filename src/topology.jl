@@ -77,6 +77,14 @@ function check_niche_connectance(S, C)
     return 0 < C < 0.5 || throw(ArgumentError("C must be in (0, 0.5), given $C"))
 end
 
+# The acceptance rule of the generators, shared by their docstrings
+const ACCEPTANCE_DOC = """
+Webs are resampled until they are connected and their number of links `L` satisfies
+`abs(L - C S^2) <= max(tol C S^2, 1/2)`: within a relative tolerance `tol` of `C S^2`, widened
+for small webs to include the whole number of links nearest `C S^2`. With `basal_paths = true`
+they are also resampled until every species has a feeding path up from a basal species (see
+[`disconnected_from_basal`](@ref))."""
+
 """
     may_network([rng], S, C; tol = 0.03, maxiter = 10_000, basal_paths = false)
 
@@ -88,11 +96,7 @@ link (who eats whom) is chosen at random. There are no self links or mutual pred
 these are random graphs rather than food web models, all but sparse webs usually have no
 basal species, so `basal_paths = true` is rarely satisfiable.
 
-Webs are resampled until they are connected and their number of links `L` satisfies
-`abs(L - C S^2) <= max(tol C S^2, 1/2)`: within a relative tolerance `tol` of `C S^2`, widened
-for small webs to include the whole number of links nearest `C S^2`. With `basal_paths = true`
-they are also resampled until every species has a feeding path up from a basal species (see
-[`disconnected_from_basal`](@ref)).
+$(ACCEPTANCE_DOC)
 """
 function may_network(
         rng::AbstractRNG, S::Int, C::Real; tol = 0.03, maxiter = 10_000,
@@ -121,11 +125,7 @@ aggregated data. Proc. R. Soc. Lond. B 224, 421–448 (1985).
 
 Each species eats each lower ranked species with probability `2CS / (S - 1)`.
 
-Webs are resampled until they are connected and their number of links `L` satisfies
-`abs(L - C S^2) <= max(tol C S^2, 1/2)`: within a relative tolerance `tol` of `C S^2`, widened
-for small webs to include the whole number of links nearest `C S^2`. With `basal_paths = true`
-they are also resampled until every species has a feeding path up from a basal species (see
-[`disconnected_from_basal`](@ref)).
+$(ACCEPTANCE_DOC)
 """
 function cascade_network(
         rng::AbstractRNG, S::Int, C::Real; tol = 0.03, maxiter = 10_000,
@@ -155,11 +155,7 @@ in the structure of model and empirical food webs. Ecology 86, 1301–1311 (2005
 Each species `j` draws a single probability `x_j ~ Beta(1, β)` of eating each lower ranked
 species, with `β` chosen so that `E[x] = 2CS / (S - 1)`.
 
-Webs are resampled until they are connected and their number of links `L` satisfies
-`abs(L - C S^2) <= max(tol C S^2, 1/2)`: within a relative tolerance `tol` of `C S^2`, widened
-for small webs to include the whole number of links nearest `C S^2`. With `basal_paths = true`
-they are also resampled until every species has a feeding path up from a basal species (see
-[`disconnected_from_basal`](@ref)).
+$(ACCEPTANCE_DOC)
 """
 function generalized_cascade_network(
         rng::AbstractRNG, S::Int, C::Real; tol = 0.03,
@@ -206,11 +202,7 @@ Each species `i` has a niche value `η_i ~ U(0, 1)` and eats every species whose
 lies in the interval of width `r_i = x η_i`, `x ~ Beta(1, 1/2C - 1)`, centered at
 `c_i ~ U(r_i / 2, η_i)`. Species are ordered by niche value.
 
-Webs are resampled until they are connected and their number of links `L` satisfies
-`abs(L - C S^2) <= max(tol C S^2, 1/2)`: within a relative tolerance `tol` of `C S^2`, widened
-for small webs to include the whole number of links nearest `C S^2`. With `basal_paths = true`
-they are also resampled until every species has a feeding path up from a basal species (see
-[`disconnected_from_basal`](@ref)).
+$(ACCEPTANCE_DOC)
 """
 function niche_network(
         rng::AbstractRNG, S::Int, C::Real; tol = 0.03, maxiter = 10_000,
@@ -243,11 +235,7 @@ makes up the missing links with cascade style links to random lower ranked speci
 `diet = 1` this is the niche model without cannibalism, and with `diet = 0` it is close to
 the generalized cascade model.
 
-Webs are resampled until they are connected and their number of links `L` satisfies
-`abs(L - C S^2) <= max(tol C S^2, 1/2)`: within a relative tolerance `tol` of `C S^2`, widened
-for small webs to include the whole number of links nearest `C S^2`. With `basal_paths = true`
-they are also resampled until every species has a feeding path up from a basal species (see
-[`disconnected_from_basal`](@ref)).
+$(ACCEPTANCE_DOC)
 """
 function generalized_niche_network(
         rng::AbstractRNG, S::Int, C::Real, diet::Real; tol = 0.03,
@@ -335,11 +323,7 @@ species in an interval. Mean connectance is within a few percent of `C` while th
 connectance stays below about 0.3, beyond which the niche model's intervals lose range past
 niche value 1. Throws an `ArgumentError` if `C` needs a potential connectance of 0.5 or more.
 
-Webs are resampled until they are connected and their number of links `L` satisfies
-`abs(L - C S^2) <= max(tol C S^2, 1/2)`: within a relative tolerance `tol` of `C S^2`, widened
-for small webs to include the whole number of links nearest `C S^2`. With `basal_paths = true`
-they are also resampled until every species has a feeding path up from a basal species (see
-[`disconnected_from_basal`](@ref)).
+$(ACCEPTANCE_DOC)
 
 Johnson, S., Domínguez-García, V., Donetti, L. & Muñoz, M. A. Trophic coherence determines
 food-web stability. PNAS 111, 17923–17928 (2014).
@@ -396,11 +380,7 @@ Step 5 is not in the published description and is rarely needed. With steps 1–
 links go to species with niche values at least that of the predator, as Stouffer et al.
 report (their Fig. 4). Diets are not intervals, unlike the niche model.
 
-Webs are resampled until they are connected and their number of links `L` satisfies
-`abs(L - C S^2) <= max(tol C S^2, 1/2)`: within a relative tolerance `tol` of `C S^2`, widened
-for small webs to include the whole number of links nearest `C S^2`. With `basal_paths = true`
-they are also resampled until every species has a feeding path up from a basal species (see
-[`disconnected_from_basal`](@ref)).
+$(ACCEPTANCE_DOC)
 """
 function nested_hierarchy_network(
         rng::AbstractRNG, S::Int, C::Real; tol = 0.03, maxiter = 10_000,
@@ -487,12 +467,8 @@ these probabilities.
 Given `S` and `C`, it draws the parameters as in [`niche_network`](@ref). The kernel
 integrates to `a Γ(1 + 1/p) r[i]` (`a √π r[i] / 2` for the Gaussian), against `r[i]` for the
 niche model's interval, so the ranges are drawn at the niche model connectance
-`C / (a Γ(1 + 1/p))` to give `C S^2` links on average. This must be below 0.5. Webs are
-resampled until they are connected and their number of links `L` satisfies
-`abs(L - C S^2) <= max(tol C S^2, 1/2)`: within a relative tolerance `tol` of `C S^2`, widened
-for small webs to include the whole number of links nearest `C S^2`. With `basal_paths = true`
-they are also resampled until every species has a feeding path up from a basal species (see
-[`disconnected_from_basal`](@ref)).
+`C / (a Γ(1 + 1/p))` to give `C S^2` links on average. This must be below 0.5.
+$(ACCEPTANCE_DOC)
 """
 function probabilistic_niche_network(
         rng::AbstractRNG, η::AbstractVector{<:Real}, c::AbstractVector{<:Real},
