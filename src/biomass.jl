@@ -107,13 +107,6 @@ function steady_state_biomass(
 end
 steady_state_biomass(web::AbstractMatrix; kwargs...) = steady_state_biomass(Random.default_rng(), web; kwargs...)
 
-"""
-    biomass_ratios(web, x)
-
-The consumer-to-resource biomass ratio `x[predator] / x[prey]` on each feeding link of `web`, as
-named tuples `(prey, predator, ratio)`, leaving out cannibalism. Ratios near or above 1 mark
-top-heavy links (McCauley et al. 2018).
-"""
 # Throws an ArgumentError naming the species whose biomass is missing or not positive
 function check_biomass(x)
     bad = findall(xi -> ismissing(xi) || !(xi > 0), x)
@@ -121,6 +114,13 @@ function check_biomass(x)
     return nothing
 end
 
+"""
+    biomass_ratios(web, x)
+
+The consumer-to-resource biomass ratio `x[predator] / x[prey]` on each feeding link of `web`, as
+named tuples `(prey, predator, ratio)`, leaving out cannibalism. Ratios near or above 1 mark
+top-heavy links (McCauley et al. 2018).
+"""
 function biomass_ratios(web::AbstractMatrix, x::AbstractVector)
     S = LinearAlgebra.checksquare(web)
     length(x) == S || throw(DimensionMismatch("x must have length $S"))
