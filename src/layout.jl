@@ -109,8 +109,9 @@ function edge_crossings(web::AbstractMatrix, positions)
     crosses(p1, p2, q1, q2) = orientation(p1, p2, q1) * orientation(p1, p2, q2) < 0 &&
         orientation(q1, q2, p1) * orientation(q1, q2, p2) < 0
     n = 0
-    for (k, (a, b)) in enumerate(links), (c, d) in links[(k + 1):end]
-        length(unique((a, b, c, d))) == 4 || continue
+    for k in eachindex(links), l in (k + 1):lastindex(links)
+        (a, b), (c, d) = links[k], links[l]
+        (a == c || a == d || b == c || b == d) && continue
         crosses(positions[a], positions[b], positions[c], positions[d]) && (n += 1)
     end
     return n
