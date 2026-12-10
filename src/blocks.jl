@@ -129,7 +129,7 @@ Grilli, Rogers & Allesina 2016). Returns a named tuple:
 - `exact`: whether the bulk is one of these exact cases;
 - `means`: the eigenvalues of the block means, `R[r, s] = n_s μ_rs` off the diagonal and
   `R[r, r] = (n_r − 1) μ_rr + d_r`, the eigenvalues of the expected matrix on vectors that are
-  constant within groups;
+  constant within groups, as complex numbers;
 - `outliers`: the real parts of the `means` that lie outside the bulk, moved by the correction of
   O'Rourke & Renfrew (2014) for the pooled moments, `θ + ρ̄ S σ̄² / θ` with `θ` measured from the
   bulk centre;
@@ -179,7 +179,7 @@ function spectrum_from_moments(sizes, μ, v, ρ, d)
         (sqrt(S * σ̄2) * (1 + ρ̄), sqrt(S * σ̄2) * (1 - ρ̄))
     end
     R = [r == s ? (sizes[r] - 1) * μ[r, r] + d[r] : sizes[s] * μ[r, s] for r in 1:k, s in 1:k]
-    means = eigvals(R)
+    means = complex(eigvals(R))
     outliers = Float64[]
     for λ in means
         θ = real(λ) - center

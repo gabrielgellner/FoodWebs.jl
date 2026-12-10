@@ -79,6 +79,9 @@ end
     end
     # the exact cases: equal group sizes and blocks with the same moments
     @test block_spectrum([300, 300]; connectance = [0.3 0.1; 0.1 0.3], μ = -1, ρ = -0.5).exact
+    # the means are complex whether the eigenvalues of the block means are real or not
+    @test block_spectrum([10, 10]; connectance = 0.2, μ = [-1 0; 0 -1]).means isa Vector{ComplexF64}
+    @test block_spectrum([10, 10]; connectance = 0.2, μ = [0 -1; 1 0]).means isa Vector{ComplexF64}
     @test block_spectrum([200, 400]; connectance = 0.2, μ = 0, ρ = -0.5).exact
     @test !block_spectrum([200, 400]; connectance = [0.3 0.1; 0.1 0.3], μ = -1, ρ = -0.5).exact
 
