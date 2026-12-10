@@ -69,6 +69,8 @@ predictions. The research code in
 - `src/elliptic_law.jl`: elliptic-law predictions and off-diagonal pair utilities.
 - `src/extension_hints.jl`: error hints naming the package to load when an extension function
   is called before its weak dependency.
+- `src/precompile.jl`: a PrecompileTools workload over a generator, the structural properties,
+  a bundled web and a small flow network.
 - `test/`: one test file per source file, each testset with its own seeded `Xoshiro`.
 - `validation/`: checks against other packages that the tests do not depend on, each with its
   own environment; `end_models.jl` compares the niche and cascade models with
