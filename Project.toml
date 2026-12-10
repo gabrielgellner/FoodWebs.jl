@@ -1,6 +1,6 @@
 name = "FoodWebs"
 uuid = "6d07a039-1ac1-577b-a10e-abe3f3d3fc7d"
-version = "0.13.0"
+version = "0.14.0"
 authors = ["Gabriel Gellner <gabrielgellner@gmail.com>"]
 
 [workspace]

@@ -2,6 +2,57 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.14.0] - 2026-12-10
+
+### Bug Fixes
+
+- **feasible**: Sample priors that set growth rates by role (#149)
+- **topology**: Generate generalized cascade webs at the largest connectance (#150)
+- **dynamics**: Keep problems correct when remade with a new initial state (#151)
+- **energetics**: Name species with missing biomass or category in energetics and pyramid measures (#152)
+- **flow_networks**: Check FlowNetwork fields in an inner constructor and throw ArgumentError for lossless cycles (#153)
+- **blocks**: Return the means of block_spectrum as complex numbers for every input (#158)
+- **motifs**: Build each motif table once per process with OncePerProcess and cache its IDs (#158)
+- **stability**: Take the Hermitian part in numerical_abscissa, correct for complex matrices (#158)
+
+### Documentation
+
+- **topology**: Share the acceptance paragraph of the generator docstrings (#161)
+
+### Features
+
+- **flow_networks**: Build a FlowNetwork from a list of flows (#141)
+- **flow_networks**: Add energy budgets and the community matrix of a flow network (#143)
+- Name the package to load when an extension function is called without it (#160)
+- **dynamics**: Rename lotka_volterra to lotka_volterra_dynamics, keeping the old name deprecated (#163)
+- **feasible**: Add per_capita_halfspaces and deprecate halfspaces(fc; per_capita = true) (#163)
+- **type2**: Make TypeIIModel parametric and give its community matrix and handling fractions a state (#163)
+- **responses**: Add response_problem, response_dynamics and pulse_response for ResponseModel (#163)
+
+### Miscellaneous
+
+- **deps**: Require PolytopeSamplers 0.9 (#154)
+- Bound the test dependencies, precompile common first calls, and check the pushed branch in the pre-push hook (#162)
+
+### Performance
+
+- **compartments**: Share one in-place annealing routine for the group and block models (#155)
+- **compartments**: Anneal modularity over adjacency lists (#156)
+- **dynamics**: Stop allocating in the ODE right-hand sides and the sampler's prior density (#159)
+- **topology**: Index PredationMatrix and FoodWeb linearly (#158)
+- **layout**: Count edge crossings without allocating per pair of links (#158)
+- **modularity**: Keep Float32 weights as Float32 and count shared prey with a matrix product (#158)
+- **loops**: Search for loops in top-level functions instead of boxed closures (#158)
+- **foraging**: Rank resources in Float64 and fit each handling type in its own search (#158)
+- **properties**: Check that every species is fed once per call to the trophic levels (#161)
+
+### Refactoring
+
+- **compartments**: Split compartments.jl by topic and share the partition helpers (#157)
+- **utils**: Share the feeding matrix, basal set and neighbour lists that leave out cannibalism (#161)
+- **feasible**: Decode the link rates of a point in one helper (#161)
+- **dynamics**: Assemble the Lotka-Volterra and type II Jacobians with one masked helper (#161)
+
 ## [0.13.0] - 2026-12-08
 
 ### Features
