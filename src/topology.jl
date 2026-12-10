@@ -19,7 +19,8 @@ struct PredationMatrix <: AbstractMatrix{Bool}
 end
 
 Base.size(web::PredationMatrix) = size(web.links)
-Base.getindex(web::PredationMatrix, i::Int, j::Int) = web.links[i, j]
+Base.IndexStyle(::Type{PredationMatrix}) = IndexLinear()
+Base.getindex(web::PredationMatrix, i::Int) = web.links[i]
 
 """
     food_chain_network(S)
