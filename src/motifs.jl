@@ -5,9 +5,6 @@
 # transpose of `web`), as a binary number whose bit `(i - 1)k + (j - 1)` is `A[i, j]`, and take
 # the smallest such number over all relabelings. Cannibalistic links are left out.
 
-# The motif ID of each `k`×`k` adjacency code, or 0 for a disconnected subgraph, built once
-const MOTIF_TABLES = Dict{Int, Vector{Int}}()
-
 permutations_of(n) = n == 1 ? [[1]] : [vcat(p[1:(k - 1)], n, p[k:end]) for p in permutations_of(n - 1) for k in 1:n]
 
 adjacency_code(A, k) = sum(Int(A[i, j]) << ((i - 1) * k + (j - 1)) for i in 1:k, j in 1:k)
@@ -28,22 +25,32 @@ function weakly_connected_pattern(A, k)
     return all(seen)
 end
 
-function motif_table(k::Int)
-    k in (3, 4) || throw(ArgumentError("motif size must be 3 or 4, given $k"))
-    return get!(MOTIF_TABLES, k) do
-        P = permutations_of(k)
-        slots = [(i, j) for i in 1:k for j in 1:k if i != j]
-        table = zeros(Int, 2^(k^2))
-        for pattern in 0:(2^length(slots) - 1)
-            A = zeros(Int, k, k)
-            for (b, (i, j)) in enumerate(slots)
-                A[i, j] = (pattern >> (b - 1)) & 1
-            end
-            weakly_connected_pattern(A, k) || continue
-            table[adjacency_code(A, k) + 1] = minimum(adjacency_code(A[p, p], k) for p in P)
+# The motifs of k species: `table`, the motif ID of each `k`×`k` adjacency code (0 for a
+# disconnected subgraph), the connected motif `ids` in increasing order, and the `index` of each
+# ID among them
+function build_motifs(k::Int)
+    P = permutations_of(k)
+    slots = [(i, j) for i in 1:k for j in 1:k if i != j]
+    table = zeros(Int, 2^(k^2))
+    for pattern in 0:(2^length(slots) - 1)
+        A = zeros(Int, k, k)
+        for (b, (i, j)) in enumerate(slots)
+            A[i, j] = (pattern >> (b - 1)) & 1
         end
-        table
+        weakly_connected_pattern(A, k) || continue
+        table[adjacency_code(A, k) + 1] = minimum(adjacency_code(A[p, p], k) for p in P)
     end
+    ids = sort!(unique!(filter(!iszero, table)))
+    return (; table, ids, index = Dict(id => n for (n, id) in enumerate(ids)))
+end
+
+# built once per process, on first use, and safe to call from several threads
+const MOTIFS_3 = OncePerProcess(() -> build_motifs(3))
+const MOTIFS_4 = OncePerProcess(() -> build_motifs(4))
+function motifs_of_size(k::Int)
+    k == 3 && return MOTIFS_3()
+    k == 4 && return MOTIFS_4()
+    throw(ArgumentError("motif size must be 3 or 4, given $k"))
 end
 
 """
@@ -52,7 +59,7 @@ end
 The mfinder IDs of the connected motifs of `size` species, in increasing order: 13 for
 `size = 3` and 199 for `size = 4`. [`motif_census`](@ref) counts motifs in this order.
 """
-motif_ids(size::Int) = sort!(unique!(filter(!iszero, motif_table(size))))
+motif_ids(size::Int) = copy(motifs_of_size(size).ids)
 
 # Stouffer et al. (2007) names of the three-species motifs: S1 food chain, S2 omnivory, S3
 # loop, S4 exploitative competition (two predators sharing a prey), S5 apparent competition (a
@@ -138,9 +145,7 @@ species `j` eats species `i`. Cannibalistic links are left out. The counts sum t
 weakly connected sets of `size` species.
 """
 function motif_census(web::AbstractMatrix; size::Int = 3)
-    table = motif_table(size)
-    ids = motif_ids(size)
-    index = Dict(id => n for (n, id) in enumerate(ids))
+    (; table, ids, index) = motifs_of_size(size)
     A = eats_matrix(web)
     counts = zeros(Int, length(ids))
     each_connected_subset(A, size) do members
@@ -170,7 +175,7 @@ prey) and position 3 its bottom. Each motif occurrence adds one count to each of
 species, so the matrix sums to three times the number of connected sets of three species.
 """
 function motif_roles(web::AbstractMatrix)
-    table = motif_table(3)
+    table = motifs_of_size(3).table
     A = eats_matrix(web)
     position = Dict(key => r for (r, key) in enumerate(ROLE_KEYS))
     roles = zeros(Int, size(A, 1), length(ROLE_KEYS))

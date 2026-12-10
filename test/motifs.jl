@@ -10,6 +10,11 @@ present(web; size = 3) = Dict(motif_name(i) => n for (i, n) in zip(motif_ids(siz
     # four-species classes, with the bi-fan and bi-parallel (diamond) IDs
     @test motif_ids(3) == [6, 12, 14, 36, 38, 46, 74, 78, 98, 102, 108, 110, 238]
     @test length(motif_ids(4)) == 199
+    # the IDs are a copy, so changing them leaves the census alone
+    push!(motif_ids(3), 0)
+    @test length(motif_ids(3)) == 13
+    # the tables built concurrently on several threads agree
+    @test allequal(fetch.([Threads.@spawn motif_census(niche_network(Xoshiro(70), 20, 0.15); size = 4) for _ in 1:4]))
     @test 204 in motif_ids(4) && 904 in motif_ids(4)
     @test motif_name(12) == "S1"
     @test motif_name(238) == "D6"
