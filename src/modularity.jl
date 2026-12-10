@@ -90,13 +90,13 @@ function modularity_objective(W::AbstractMatrix, view::Symbol, directed::Bool, Î
     end
     view === :density && return density_objective(link_weights(W, directed), Î³)
     view in (:predator, :prey) || throw(ArgumentError("view must be :density, :predator or :prey, given :$view"))
-    a = link_weights(W, true)
+    a = Matrix{Float64}(link_weights(W, true))
     isbinary(a) || throw(ArgumentError("the $view view needs a binary web"))
     # teams are the rows of `members`, members the columns: for the predator view each prey's
     # predators, for the prey view each predator's prey
     members = view === :predator ? a : Matrix(a')
-    S = size(a, 1)
-    c = [i == j ? 0.0 : sum(members[:, i] .* members[:, j]) for i in 1:S, j in 1:S]
+    c = members' * members
+    c[diagind(c)] .= 0
     t = vec(sum(members; dims = 1))
     L, K = sum(t), sum(c)
     (L == 0 || K == 0) && return (; w = c, total = K, terms = Tuple{Float64, Vector{Float64}, Vector{Float64}}[], offset = 0.0, refine = true)
@@ -173,5 +173,6 @@ function pair_weights(J::AbstractMatrix{<:Real}; method::Symbol = :geometric)
     else
         throw(ArgumentError("method must be :geometric, :sum or :signed, given :$method"))
     end
-    return [i == j ? 0.0 : float(weight(J[i, j], J[j, i])) for i in 1:S, j in 1:S]
+    T = float(eltype(J))
+    return [i == j ? zero(T) : T(weight(J[i, j], J[j, i])) for i in 1:S, j in 1:S]
 end

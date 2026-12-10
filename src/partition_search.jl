@@ -161,7 +161,7 @@ function ModularityState(w::AbstractMatrix{Float64}, terms, groups::AbstractVect
         Gin[groups[v], :] .+= si[v, :]
     end
     occupied = [c for c in 1:S if !isempty(members[c])]
-    return ModularityState(w, float(total), κ, so, si, collect(groups), neighbors, weights, members, position, occupied, Gout, Gin)
+    return ModularityState(w, Float64(total), κ, so, si, collect(groups), neighbors, weights, members, position, occupied, Gout, Gin)
 end
 
 function move_gain(st::ModularityState, v, b)

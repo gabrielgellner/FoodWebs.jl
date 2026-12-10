@@ -25,6 +25,8 @@ is_interval(idx) = isempty(idx) || idx == first(idx):last(idx)
     @test size(web) == (2, 2)
     @test web[1, 2] == 1
     @test web isa AbstractMatrix{Bool}
+    # linear indexing in column-major order
+    @test IndexStyle(web) == IndexLinear() && web[3] == 1 && count(web) == 1 && findall(web) == [CartesianIndex(1, 2)]
     @test_throws DimensionMismatch PredationMatrix([0 1 0; 0 0 1])
     @test_throws ArgumentError PredationMatrix([0 2; 0 0])
     @test_throws ArgumentError PredationMatrix([0 -1; 0 0])
@@ -293,6 +295,7 @@ end
     P = probabilistic_niche_probabilities(η, c, r; a = 0.8)
     @test size(P) == (5, 5)
     @test all(0 .<= P .<= 0.8)
+    @test probabilistic_niche_probabilities(Float32.(η), Float32.(c), Float32.(r); a = 0.8f0) isa Matrix{Float32}
     # a species with no range eats nothing
     @test all(iszero, P[:, 1])
     # the probability peaks at a on the feeding center: species 2 is centered on η[2], and so

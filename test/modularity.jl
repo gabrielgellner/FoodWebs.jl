@@ -232,3 +232,18 @@ end
     @test_throws ArgumentError web_modularity(M .> 0, truth; view = :prey, signed = true)
     @test_throws ArgumentError pair_weights(J; method = :difference)
 end
+
+@testset "element types of weight matrices" begin
+    # Float32 weights give Float32 weight matrices, and the searches run on them
+    web = niche_network(Xoshiro(95), 30, 0.15)
+    W = Float32.(Matrix(web))
+    J = Float32.(random_predprey(Xoshiro(96), web, Uniform(0, 1), 0.5))
+    @test FoodWebs.link_weights(W, false) isa Matrix{Float32}
+    @test pair_weights(J) isa Matrix{Float32}
+    @test pair_weights(Float64.(J)) ≈ pair_weights(J)
+    @test web_modularity(W, [1:15; 1:15]; view = :prey) ≈ web_modularity(web, [1:15; 1:15]; view = :prey)
+    for (M, kwargs) in ((W, (;)), (W, (; view = :prey)), (J, (; signed = true)), (pair_weights(J), (;)))
+        @test compartments(Xoshiro(97), M; kwargs...).groups == compartments(Xoshiro(97), Float64.(M); kwargs...).groups
+    end
+    @test source_reliance(W) ≈ source_reliance(Matrix(web))
+end

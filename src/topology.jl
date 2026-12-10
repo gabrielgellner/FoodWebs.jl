@@ -469,7 +469,8 @@ function probabilistic_niche_probabilities(
     all(>=(0), r) || throw(ArgumentError("feeding ranges r must be non-negative"))
     0 <= a <= 1 || throw(ArgumentError("a must be in [0, 1], given $a"))
     p > 0 || throw(ArgumentError("p must be positive, given $p"))
-    return [r[i] == 0 ? 0.0 : a * exp(-abs((η[j] - c[i]) / (r[i] / 2))^p) for j in 1:S, i in 1:S]
+    T = float(promote_type(eltype(η), eltype(c), eltype(r), typeof(a), typeof(p)))
+    return [r[i] == 0 ? zero(T) : T(a * exp(-abs((η[j] - c[i]) / (r[i] / 2))^p)) for j in 1:S, i in 1:S]
 end
 
 """

@@ -273,5 +273,6 @@ end
 # the entries of a square matrix as floats, with the diagonal set to 0
 function offdiagonal(W::AbstractMatrix)
     S = LinearAlgebra.checksquare(W)
-    return [i == j ? 0.0 : float(W[i, j]) for i in 1:S, j in 1:S]
+    T = float(eltype(W))
+    return [i == j ? zero(T) : T(W[i, j]) for i in 1:S, j in 1:S]
 end

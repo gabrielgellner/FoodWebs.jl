@@ -24,7 +24,8 @@ ecological networks based on energy channels. Ecol. Evol. 8, 309–318 (2018).
 """
 function source_reliance(W::AbstractMatrix; sources::AbstractVector{<:Integer} = default_sources(W))
     S = LinearAlgebra.checksquare(W)
-    w = link_weights(W, true)
+    # in Float64 whatever the input, for the solve and the check that rows sum to 1
+    w = Matrix{Float64}(link_weights(W, true))
     isempty(sources) && throw(ArgumentError("no sources"))
     all(s -> 1 <= s <= S, sources) || throw(ArgumentError("sources must be species indices"))
     intake = vec(sum(w; dims = 1))
