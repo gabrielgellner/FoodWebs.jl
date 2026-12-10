@@ -158,6 +158,19 @@ end
     # within tol of its outflows a compartment is at steady state
     @test FlowNetwork([0 1; 0 0]; inputs = [1, 0], respiration = [0, 1.04]) isa FlowNetwork
     @test_throws ArgumentError FlowNetwork([0 1; 0 0]; inputs = [1, 0], respiration = [0, 1.1])
+
+    # the positional constructor checks lengths and signs
+    net = FlowNetwork([0 1; 0 0], [1, 0], [0, 0], [0, 1], [true, true], ["a", "b"])
+    @test net.flows == [0 1; 0 0] && net.names == ["a", "b"] && eltype(net.inputs) == Float64
+    @test_throws DimensionMismatch FlowNetwork([1.0 0; 0 1], [1.0], Float64[], [1.0, 2, 3], [true], ["a"])
+    @test_throws DimensionMismatch FlowNetwork([0 1; 0 0], [1, 0], [0, 0], [0, 1], [true, true], ["a"])
+    @test_throws ArgumentError FlowNetwork([0 1; 0 0], [1, 0], [0, -1], [0, 1], [true, true], ["a", "b"])
+
+    # flow that cycles with no losses has divergent path sums; its direct impacts cancel, so the
+    # mixed trophic impacts are 0
+    loop = FlowNetwork([0 1.0; 1.0 0]; inputs = 0.0)
+    @test_throws ArgumentError finn_cycling_index(loop)
+    @test mixed_trophic_impact(loop) == zeros(2, 2)
 end
 
 # The community matrices of test/fixtures/make_flow_jacobian.R: fwstability's Jacobians of a

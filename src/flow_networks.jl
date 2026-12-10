@@ -14,7 +14,9 @@ and a respiration, numbers or one per compartment. `living` marks the compartmen
 organisms; the others, such as detritus, have trophic level 1 and do not prey on what flows into
 them. Throws an `ArgumentError` when some compartment's inputs and inflows differ from its
 outflows, exports and respiration by more than `tol` of its outflows, the check of enaR's
-`ssCheck`; pass `tol = Inf` to skip it.
+`ssCheck`; pass `tol = Inf` to skip it. The positional constructor
+`FlowNetwork(flows, inputs, exports, respiration, living, names)`, with one value per
+compartment, checks the lengths and signs but not the steady state.
 
 The indices are [`throughflow`](@ref), [`total_system_throughflow`](@ref),
 [`total_system_throughput`](@ref), [`average_path_length`](@ref),
@@ -28,6 +30,21 @@ struct FlowNetwork
     respiration::Vector{Float64}
     living::Vector{Bool}
     names::Vector{String}
+    function FlowNetwork(
+            flows::AbstractMatrix{<:Real}, inputs::AbstractVector{<:Real}, exports::AbstractVector{<:Real},
+            respiration::AbstractVector{<:Real}, living::AbstractVector{Bool}, names::AbstractVector
+        )
+        n = LinearAlgebra.checksquare(flows)
+        for (v, name) in ((inputs, "inputs"), (exports, "exports"), (respiration, "respiration"), (living, "living"), (names, "names"))
+            length(v) == n || throw(DimensionMismatch("$name must have length $n"))
+        end
+        all(>=(0), flows) && all(>=(0), inputs) && all(>=(0), exports) && all(>=(0), respiration) ||
+            throw(ArgumentError("flows, inputs, exports and respiration must be non-negative"))
+        return new(
+            Matrix{Float64}(flows), Vector{Float64}(inputs), Vector{Float64}(exports),
+            Vector{Float64}(respiration), Vector{Bool}(living), string.(names),
+        )
+    end
 end
 
 function FlowNetwork(
@@ -35,17 +52,13 @@ function FlowNetwork(
         names = string.(axes(flows, 1)), tol::Real = 0.05
     )
     n = LinearAlgebra.checksquare(flows)
-    per_compartment(v, name) = v isa Real ? fill(float(v), n) :
-        (length(v) == n ? float.(v) : throw(DimensionMismatch("$name must have length $n")))
-    z, e, r = per_compartment(inputs, "inputs"), per_compartment(exports, "exports"), per_compartment(respiration, "respiration")
-    alive = living isa Bool ? fill(living, n) :
-        (length(living) == n ? Vector{Bool}(living) : throw(DimensionMismatch("living must have length $n")))
-    length(names) == n || throw(DimensionMismatch("names must have length $n"))
-    all(>=(0), flows) && all(>=(0), z) && all(>=(0), e) && all(>=(0), r) ||
-        throw(ArgumentError("flows, inputs, exports and respiration must be non-negative"))
-    net = FlowNetwork(Matrix{Float64}(flows), z, e, r, alive, string.(names))
+    alive = living isa Bool ? fill(living, n) : living
+    net = FlowNetwork(
+        flows, compartment_values(inputs, n, "inputs"), compartment_values(exports, n, "exports"),
+        compartment_values(respiration, n, "respiration"), alive, names
+    )
     inflow = throughflow(net)
-    outflow = vec(sum(net.flows; dims = 2)) .+ e .+ r
+    outflow = vec(sum(net.flows; dims = 2)) .+ net.exports .+ net.respiration
     unbalanced = [i for i in 1:n if abs(inflow[i] - outflow[i]) > tol * outflow[i]]
     isempty(unbalanced) || throw(
         ArgumentError("compartments $unbalanced are not at steady state: their inflows and outflows differ by more than $tol")
@@ -152,7 +165,18 @@ average_path_length(net::FlowNetwork) = total_system_throughflow(net) / sum(net.
 function integral_flow(net::FlowNetwork)
     T = throughflow(net)
     G = [T[j] > 0 ? net.flows[j, i] / T[j] : 0.0 for i in eachindex(T), j in eachindex(T)]
-    return inv(I - G)
+    return network_inverse(I - G)
+end
+
+# The inverse of the matrix of a flow network's path sums, which is singular when some flow
+# cycles without loss
+function network_inverse(M)
+    try
+        return inv(M)
+    catch err
+        err isa LinearAlgebra.SingularException || rethrow()
+        throw(ArgumentError("the network has a cycle with no losses, so its path sums diverge"))
+    end
 end
 
 """
@@ -163,7 +187,7 @@ following enaR's `enaFlow`: compartment `i` returns a fraction `1 - 1/n_ii` of i
 itself, where `n_ii` is the diagonal of the integral flow matrix `(I - G)⁻¹` and `G[i, j]` is the
 fraction of `j`'s throughflow that flows to `i`, so `TST_c = Σ_i (1 - 1/n_ii) T_i`. NetIndices'
 `FCIb` divides `TST_c` by the [`total_system_throughput`](@ref) instead, which gives a smaller
-value.
+value. Throws an `ArgumentError` when flow cycles with no losses.
 
 Finn, J. T. Measures of ecosystem structure and function derived from analysis of flows. J. Theor.
 Biol. 56, 363–380 (1976).
@@ -250,7 +274,7 @@ interpretation of steady-state ecosystem models. In Trophic Models of Aquatic Ec
 """
 function omnivory_index(net::FlowNetwork)
     p = flow_diets(net)
-    TL = (I - p) \ ones(size(p, 1))
+    TL = trophic_levels(net)
     return [sum(p[i, j] * (TL[j] - (TL[i] - 1))^2 for j in eachindex(TL)) for i in eachindex(TL)]
 end
 
@@ -262,7 +286,7 @@ path (Ulanowicz & Puccia 1990), following enaR's `enaMTI`: `M = (I - Q)⁻¹ - I
 impacts `Q[i, j] = d[i, j] - f[j, i]`. The diet share `d[i, j]` is the flow from `i` to `j` over
 `j`'s [`throughflow`](@ref), the benefit of prey `i` to `j`; the host share `f[j, i]` is the flow
 from `j` to `i` over `j`'s throughflow less its respiration, the cost to prey `j` of `i`, and is zero
-when `i` is not living.
+when `i` is not living. Throws an `ArgumentError` when the impacts around a cycle do not decay.
 
 Ulanowicz, R. E. & Puccia, C. J. Mixed trophic impacts in ecosystems. Coenoses 5, 7–16 (1990).
 """
@@ -272,7 +296,7 @@ function mixed_trophic_impact(net::FlowNetwork)
     d = [T[j] > 0 ? net.flows[i, j] / T[j] : 0.0 for i in 1:n, j in 1:n]
     f = [net.living[j] && T[i] > net.respiration[i] ? net.flows[i, j] / (T[i] - net.respiration[i]) : 0.0 for i in 1:n, j in 1:n]
     Q = d - f'
-    return inv(I - Q) - I
+    return network_inverse(I - Q) - I
 end
 
 # A number for every compartment, or one per compartment
@@ -333,11 +357,11 @@ function energy_budget(net::FlowNetwork; efficiency)
 end
 
 """
-    community_matrix(net::FlowNetwork, biomass; efficiency, production_efficiency, mortality,
+    community_matrix(net::FlowNetwork, x; efficiency, production_efficiency, mortality,
                      net_flows = true)
 
 The community matrix (Jacobian) of the Lotka–Volterra model with linear feeding whose
-equilibrium has the flows of `net` and the given `biomass` (de Ruiter, Neutel & Moore 1995; Neutel
+equilibrium has the flows of `net` and the biomasses `x` (de Ruiter, Neutel & Moore 1995; Neutel
 & Thorne 2014), as the R package fwstability builds it. Feeding follows `F[i, j] = c_ij x_i x_j`,
 so for a flow `F[i, j]` from living prey `i` to living predator `j`:
 
@@ -361,7 +385,7 @@ biomass.
 
 `efficiency` is the assimilation efficiency of each compartment (a number or one per
 compartment). `production_efficiency` and `mortality` (a rate per unit biomass) default to the
-`production_efficiency` and `mortality / biomass` of [`energy_budget`](@ref). With `net_flows`,
+`production_efficiency` and `mortality ./ x` of [`energy_budget`](@ref). With `net_flows`,
 two living compartments that eat each other interact through the net flow between them. External
 flows only enter through the budget.
 
@@ -376,13 +400,13 @@ Neutel, A.-M. & Thorne, M. A. S. Interaction strengths in balanced carbon cycles
 a relation between ecosystem complexity and stability. Ecol. Lett. 17, 651–661 (2014).
 """
 function community_matrix(
-        net::FlowNetwork, biomass::AbstractVector{<:Real}; efficiency, production_efficiency = nothing,
+        net::FlowNetwork, x::AbstractVector{<:Real}; efficiency, production_efficiency = nothing,
         mortality = nothing, net_flows::Bool = true,
     )
     n = length(net.inputs)
-    length(biomass) == n || throw(DimensionMismatch("biomass must have length $n"))
-    all(>(0), biomass) || throw(ArgumentError("biomass must be positive"))
-    x = float.(biomass)
+    length(x) == n || throw(DimensionMismatch("x must have length $n"))
+    all(>(0), x) || throw(ArgumentError("biomasses must be positive"))
+    x = float.(x)
     budget = energy_budget(net; efficiency)
     a = compartment_values(efficiency, n, "efficiency")
     p = production_efficiency === nothing ? budget.production_efficiency :

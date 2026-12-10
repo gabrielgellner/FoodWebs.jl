@@ -44,9 +44,9 @@ function assimilation_efficiencies(fw::FoodWeb; kwargs...)
     M = get(fw.traits, "M", fill(missing, size(fw, 1)))
     types = map(eachindex(category)) do i
         c = category[i]
+        (ismissing(c) || c == "") && return ismissing(M[i]) ? :detritus : :unknown
         c == "producer" && return :plant
         c in ("invertebrate", "vert.ecto", "vert.endo") && return :animal
-        (ismissing(c) || c == "") && ismissing(M[i]) && return :detritus
         return :unknown
     end
     unknown = fw.species[types .=== :unknown]
@@ -84,7 +84,8 @@ end
 """
     fluxes_from_metabolism(web, x, M; efficiency, intercept = 0.71, exponent = -0.25,
                            preferences = :biomass)
-    fluxes_from_metabolism(fw::FoodWeb; efficiency = assimilation_efficiencies(fw), kwargs...)
+    fluxes_from_metabolism(fw::FoodWeb; x = biomass(fw), efficiency = assimilation_efficiencies(fw),
+                           kwargs...)
 
 The biomass flux on each feeding link of `web` at equilibrium, `F[prey, predator]`, the rate at
 which the prey loses biomass to the predator, from the biomasses `x` and body masses `M`
@@ -109,9 +110,11 @@ equation per consumer, solved top-down; basal species need no body mass.
   that each predator's shares are proportional to; multiply the weights by `x` to also weight by
   biomass.
 
-For a `FoodWeb` the biomasses are [`biomass`](@ref) and the body masses its `"M"` trait. Throws an
-`ArgumentError` when the balance has no non-negative solution, as when predators take more than
-their prey's assimilated intake can supply.
+For a `FoodWeb` the biomasses default to [`biomass`](@ref) and the body masses are its `"M"`
+trait. Webs whose detritus has no biomass, as in the cheddar webs, need the biomasses `x`. Throws
+an `ArgumentError` naming the species whose biomass is missing or not positive, and when the
+balance has no non-negative solution, as when predators take more than their prey's assimilated
+intake can supply.
 
 Passing `F` with the same efficiency to [`FeasibleCommunities`](@ref) as `fixed_fluxes` fixes the
 losses and gains of the Lotka–Volterra model. A cannibal's self-regulation `σ_i` then holds its
@@ -133,7 +136,7 @@ function fluxes_from_metabolism(
     S = LinearAlgebra.checksquare(web)
     length(x) == S || throw(DimensionMismatch("x must have length $S"))
     length(M) == S || throw(DimensionMismatch("M must have length $S"))
-    all(xi -> !ismissing(xi) && xi > 0, x) || throw(ArgumentError("biomasses must be positive"))
+    check_biomass(x)
     consumers = [j for j in 1:S if any(web[i, j] != 0 for i in 1:S)]
     all(j -> !ismissing(M[j]) && M[j] > 0, consumers) || throw(ArgumentError("consumers need a positive body mass"))
     E = if efficiency isa Real
@@ -165,6 +168,12 @@ function fluxes_from_metabolism(
     all(>=(0), F) || throw(ArgumentError("no non-negative fluxes balance these losses and efficiencies"))
     return F
 end
-function fluxes_from_metabolism(fw::FoodWeb; efficiency = assimilation_efficiencies(fw), kwargs...)
-    return fluxes_from_metabolism(fw.web, biomass(fw), species_trait(fw, "M"); efficiency, kwargs...)
+function fluxes_from_metabolism(
+        fw::FoodWeb; x = biomass(fw), efficiency = assimilation_efficiencies(fw), kwargs...
+    )
+    unknown = fw.species[ismissing.(x)]
+    isempty(unknown) || throw(
+        ArgumentError("species $(join(unknown, ", ")) have no biomass in the web; pass the biomasses as x")
+    )
+    return fluxes_from_metabolism(fw.web, x, species_trait(fw, "M"); efficiency, kwargs...)
 end

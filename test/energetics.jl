@@ -179,6 +179,19 @@ end
     # the Millstream fungi have no category but a mass
     @test_throws ArgumentError assimilation_efficiencies(foodweb("cheddar/millstream_c4"))
     @test_throws ArgumentError assimilation_efficiencies(foodweb("williams_martinez_2000/skipwith_pond"))
+    # a missing category is detritus without a mass and unknown with one
+    web = FoodWeb(
+        Bool[0 1; 0 0]; species = ["a", "b"],
+        traits = Dict("category" => Union{Missing, String}[missing, "invertebrate"], "M" => Union{Missing, Float64}[missing, 1.0])
+    )
+    @test assimilation_efficiencies(web) == [0.158, 0.906]
+    web.traits["M"][1] = 2.0
+    @test_throws ArgumentError assimilation_efficiencies(web)
+
+    # detritus has no biomass in the cheddar webs, so its biomasses must be given
+    broadstone = foodweb("cheddar/broadstonestream")
+    @test_throws ArgumentError fluxes_from_metabolism(broadstone)
+    @test_throws "CPOM" fluxes_from_metabolism(broadstone)
 
     # fluxes of Tuesday Lake from its biomasses, body masses and categories
     F = fluxes_from_metabolism(fw)

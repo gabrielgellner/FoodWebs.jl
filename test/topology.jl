@@ -135,8 +135,10 @@ end
         @test 1 in basal_species(web)
     end
     # the maximum possible connectance, S(S-1)/2 links, is allowed
-    @test connectance(cascade_network(rng, 10, 0.45)) == 0.45
-    @test_throws ArgumentError cascade_network(rng, 10, 0.46)
+    for gen in (cascade_network, generalized_cascade_network)
+        @test connectance(gen(rng, 10, 0.45)) == 0.45
+        @test_throws ArgumentError gen(rng, 10, 0.46)
+    end
 
     # one Beta(1, β) draw per predator gives diet fractions with far more spread than the
     # plain cascade's binomial ones
