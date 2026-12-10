@@ -32,8 +32,8 @@ species that only eats itself counts as basal.
 """
 function disconnected_from_basal(web::AbstractMatrix)
     S = LinearAlgebra.checksquare(web)
-    eats(pred, prey) = pred != prey && web[prey, pred] != 0
-    basal = [j for j in 1:S if !any(eats(j, i) for i in 1:S)]
+    eats = eats_matrix(web)
+    basal = findall(eats_nothing(eats))
     # search up the web from the basal species along prey -> predator links
     reached = falses(S)
     reached[basal] .= true
@@ -41,7 +41,7 @@ function disconnected_from_basal(web::AbstractMatrix)
     while !isempty(frontier)
         prey = pop!(frontier)
         for pred in 1:S
-            if eats(pred, prey) && !reached[pred]
+            if eats[pred, prey] && !reached[pred]
                 reached[pred] = true
                 push!(frontier, pred)
             end
@@ -86,15 +86,21 @@ Williams, R. J. & Martinez, N. D. Limits to trophic levels and omnivory in compl
 theory and data. Am. Nat. 163, 458–468 (2004).
 """
 function trophic_levels(web::AbstractMatrix; method::Symbol = :prey_averaged)
-    method === :prey_averaged && return prey_averaged_trophic_levels(web)
     method === :mackay && return mackay_trophic_levels(web)
-    method === :shortest && return shortest_trophic_levels(web)
-    method === :short_weighted && return (shortest_trophic_levels(web) + prey_averaged_trophic_levels(web)) / 2
-    throw(
+    method in (:prey_averaged, :shortest, :short_weighted) || throw(
         ArgumentError(
             "method must be :prey_averaged, :short_weighted, :shortest or :mackay, given :$method"
         )
     )
+    check_fed(web)
+    return fed_trophic_levels(web, method)
+end
+
+# The trophic levels by a method that needs every species fed, for a web the caller has checked
+function fed_trophic_levels(web::AbstractMatrix, method::Symbol)
+    method === :prey_averaged && return prey_averaged_trophic_levels(web)
+    method === :shortest && return shortest_trophic_levels(web)
+    return (shortest_trophic_levels(web) + prey_averaged_trophic_levels(web)) / 2
 end
 
 function check_fed(web)
@@ -110,16 +116,15 @@ end
 
 function shortest_trophic_levels(web::AbstractMatrix)
     S = LinearAlgebra.checksquare(web)
-    check_fed(web)
-    eats(pred, prey) = pred != prey && web[prey, pred] != 0
+    eats = eats_matrix(web)
     level = zeros(Int, S)
-    frontier = [j for j in 1:S if !any(eats(j, i) for i in 1:S)]
+    frontier = findall(eats_nothing(eats))
     level[frontier] .= 1
     # breadth-first search up the web from the basal species
     while !isempty(frontier)
         next = Int[]
         for prey in frontier, pred in 1:S
-            if level[pred] == 0 && eats(pred, prey)
+            if level[pred] == 0 && eats[pred, prey]
                 level[pred] = level[prey] + 1
                 push!(next, pred)
             end
@@ -131,7 +136,6 @@ end
 
 function prey_averaged_trophic_levels(web::AbstractMatrix)
     S = LinearAlgebra.checksquare(web)
-    check_fed(web)
     # diet matrix with predators as rows and without cannibalism
     P = Matrix{Float64}(transpose(web) .!= 0)
     P[diagind(P)] .= 0
@@ -275,4 +279,22 @@ function offdiagonal(W::AbstractMatrix)
     S = LinearAlgebra.checksquare(W)
     T = float(eltype(W))
     return [i == j ? zero(T) : T(W[i, j]) for i in 1:S, j in 1:S]
+end
+
+# Helpers on feeding links that leave out cannibalism
+
+# eats[i, j]: species i eats species j, the transpose of `web` without its diagonal
+function eats_matrix(web::AbstractMatrix)
+    S = LinearAlgebra.checksquare(web)
+    return [i != j && web[j, i] != 0 for i in 1:S, j in 1:S]
+end
+
+# whether each species eats no other species, from `eats_matrix`: a species that only eats itself
+# counts as basal
+eats_nothing(eats::AbstractMatrix{Bool}) = [!any(view(eats, i, :)) for i in axes(eats, 1)]
+
+# the species linked to each species in either direction, other than itself
+function undirected_neighbours(web::AbstractMatrix)
+    S = LinearAlgebra.checksquare(web)
+    return [[u for u in 1:S if u != v && (web[v, u] != 0 || web[u, v] != 0)] for v in 1:S]
 end

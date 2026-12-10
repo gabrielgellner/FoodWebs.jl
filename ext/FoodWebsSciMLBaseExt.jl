@@ -21,21 +21,24 @@ function lotka_volterra_rhs!(dx, x, p, t)
     return nothing
 end
 
+# The Jacobian diag(present g) + diag(y) G diag(present) of y .* g, with y = present .* x, from the
+# derivatives G of the per capita rates (G may be J itself) and the per capita rate g(i) of each
+# present species
+function masked_jacobian!(J, G, x, present, g)
+    for j in axes(J, 2), i in axes(J, 1)
+        J[i, j] = present[i] && present[j] ? x[i] * G[i, j] : zero(eltype(J))
+    end
+    for i in eachindex(x)
+        present[i] && (J[i, i] += g(i))
+    end
+    return nothing
+end
+
 # diag(r + A y) + diag(y) A diag(present), with y = present .* x
 function lotka_volterra_jacobian!(J, x, p, t)
     (; A, r, present) = p
-    for j in axes(J, 2), i in axes(J, 1)
-        J[i, j] = present[i] && present[j] ? x[i] * A[i, j] : zero(eltype(J))
-    end
-    for i in eachindex(x)
-        present[i] || continue
-        g = r[i]
-        for j in eachindex(x)
-            present[j] && (g += A[i, j] * x[j])
-        end
-        J[i, i] += g
-    end
-    return nothing
+    per_capita(i) = r[i] + sum((A[i, j] * x[j] for j in eachindex(x) if present[j]); init = zero(eltype(J)))
+    return masked_jacobian!(J, A, x, present, per_capita)
 end
 
 # The problem with the species marked `present` taking part. The public problem marks every
@@ -151,13 +154,7 @@ function type2_jacobian!(J, x, p, t)
     (; model, present) = p
     D = FoodWebs.denominators(model, x, present)
     FoodWebs.type2_per_capita_jacobian!(J, x, model, present, D)
-    for j in axes(J, 2), i in axes(J, 1)
-        J[i, j] = present[i] && present[j] ? x[i] * J[i, j] : zero(eltype(J))
-    end
-    for i in eachindex(x)
-        present[i] && (J[i, i] += FoodWebs.type2_per_capita(x, model, present, D, i))
-    end
-    return nothing
+    return masked_jacobian!(J, J, x, present, i -> FoodWebs.type2_per_capita(x, model, present, D, i))
 end
 
 function type2_problem(m::TypeIIModel, x0::AbstractVector, tspan, present)

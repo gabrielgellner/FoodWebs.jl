@@ -70,11 +70,12 @@ basal species. Cannibalistic links are ignored.
 """
 function omnivores(web::AbstractMatrix)
     S = LinearAlgebra.checksquare(web)
-    eats(pred, prey) = pred != prey && web[prey, pred] != 0
-    basal = [!any(eats(j, i) for i in 1:S) for j in 1:S]
-    off = [eats(j, i) for i in 1:S, j in 1:S]
+    eats = eats_matrix(web)
+    basal = eats_nothing(eats)
+    # the web without its diagonal, prey in rows
+    off = permutedims(eats)
     return [
-        s for s in 1:S if count(i -> eats(s, i), 1:S) >= 2 &&
+        s for s in 1:S if count(view(eats, s, :)) >= 2 &&
             second_chain_length(off, s, falses(S), 0, basal, Ref(-1))
     ]
 end
@@ -180,7 +181,7 @@ role of connectance and size. PNAS 99, 12917–12922 (2002).
 """
 function structural_properties(web::AbstractMatrix)
     S = LinearAlgebra.checksquare(web)
-    tl = isempty(disconnected_from_basal(web)) ? trophic_levels(web; method = :short_weighted) : [NaN]
+    tl = isempty(disconnected_from_basal(web)) ? fed_trophic_levels(web, :short_weighted) : [NaN]
     return (
         T = length(top_species(web)) / S,
         I = length(intermediate_species(web)) / S,
