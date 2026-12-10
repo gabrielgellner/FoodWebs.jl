@@ -181,7 +181,7 @@ role of connectance and size. PNAS 99, 12917–12922 (2002).
 """
 function structural_properties(web::AbstractMatrix)
     S = LinearAlgebra.checksquare(web)
-    tl = isempty(disconnected_from_basal(web)) ? trophic_levels(web; method = :short_weighted) : [NaN]
+    tl = isempty(disconnected_from_basal(web)) ? fed_trophic_levels(web, :short_weighted) : [NaN]
     return (
         T = length(top_species(web)) / S,
         I = length(intermediate_species(web)) / S,

@@ -86,15 +86,21 @@ Williams, R. J. & Martinez, N. D. Limits to trophic levels and omnivory in compl
 theory and data. Am. Nat. 163, 458–468 (2004).
 """
 function trophic_levels(web::AbstractMatrix; method::Symbol = :prey_averaged)
-    method === :prey_averaged && return prey_averaged_trophic_levels(web)
     method === :mackay && return mackay_trophic_levels(web)
-    method === :shortest && return shortest_trophic_levels(web)
-    method === :short_weighted && return (shortest_trophic_levels(web) + prey_averaged_trophic_levels(web)) / 2
-    throw(
+    method in (:prey_averaged, :shortest, :short_weighted) || throw(
         ArgumentError(
             "method must be :prey_averaged, :short_weighted, :shortest or :mackay, given :$method"
         )
     )
+    check_fed(web)
+    return fed_trophic_levels(web, method)
+end
+
+# The trophic levels by a method that needs every species fed, for a web the caller has checked
+function fed_trophic_levels(web::AbstractMatrix, method::Symbol)
+    method === :prey_averaged && return prey_averaged_trophic_levels(web)
+    method === :shortest && return shortest_trophic_levels(web)
+    return (shortest_trophic_levels(web) + prey_averaged_trophic_levels(web)) / 2
 end
 
 function check_fed(web)
@@ -110,7 +116,6 @@ end
 
 function shortest_trophic_levels(web::AbstractMatrix)
     S = LinearAlgebra.checksquare(web)
-    check_fed(web)
     eats = eats_matrix(web)
     level = zeros(Int, S)
     frontier = findall(eats_nothing(eats))
@@ -131,7 +136,6 @@ end
 
 function prey_averaged_trophic_levels(web::AbstractMatrix)
     S = LinearAlgebra.checksquare(web)
-    check_fed(web)
     # diet matrix with predators as rows and without cannibalism
     P = Matrix{Float64}(transpose(web) .!= 0)
     P[diagind(P)] .= 0
@@ -294,4 +298,3 @@ function undirected_neighbours(web::AbstractMatrix)
     S = LinearAlgebra.checksquare(web)
     return [[u for u in 1:S if u != v && (web[v, u] != 0 || web[u, v] != 0)] for v in 1:S]
 end
-
