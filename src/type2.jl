@@ -41,31 +41,41 @@ Base.show(io::IO, m::TypeIIModel) = print(
     io, "TypeIIModel with ", length(m.x), " species and ", count(>(0), m.attack), " links"
 )
 
-# D_j(x) = 1 + Σ_k a_kj h_kj x_k over the present species
-denominators(m::TypeIIModel, x, present) = [
-    1 + sum(m.attack[k, j] * m.handling[k, j] * x[k] for k in eachindex(x) if present[k]; init = 0.0)
-        for j in eachindex(x)
-]
-
-# The per capita growth rates g, with absent species neither feeding nor eaten
-function type2_per_capita!(g, x, m::TypeIIModel, present)
-    D = denominators(m, x, present)
-    S = length(x)
-    for i in 1:S
-        gi = m.r[i] - m.self_regulation[i] * x[i]
-        for j in 1:S
-            present[j] || continue
-            m.attack[j, i] > 0 && (gi += m.efficiency[j, i] * m.attack[j, i] * x[j] / D[i])
-            m.attack[i, j] > 0 && (gi -= m.attack[i, j] * x[j] / D[j])
+# D_j(x) = 1 + Σ_k a_kj h_kj x_k over the present species, into D
+function denominators!(D, m::TypeIIModel, x, present)
+    for j in eachindex(x)
+        Dj = one(eltype(D))
+        for k in eachindex(x)
+            present[k] && (Dj += m.attack[k, j] * m.handling[k, j] * x[k])
         end
-        g[i] = gi
+        D[j] = Dj
+    end
+    return D
+end
+denominators(m::TypeIIModel, x, present) = denominators!(similar(x, float(eltype(x))), m, x, present)
+
+# The per capita growth rate g_i, with absent species neither feeding nor eaten, from the
+# denominators D
+function type2_per_capita(x, m::TypeIIModel, present, D, i)
+    gi = m.r[i] - m.self_regulation[i] * x[i]
+    for j in eachindex(x)
+        present[j] || continue
+        m.attack[j, i] > 0 && (gi += m.efficiency[j, i] * m.attack[j, i] * x[j] / D[i])
+        m.attack[i, j] > 0 && (gi -= m.attack[i, j] * x[j] / D[j])
+    end
+    return gi
+end
+
+# The per capita growth rates g
+function type2_per_capita!(g, x, m::TypeIIModel, present, D = denominators(m, x, present))
+    for i in eachindex(x)
+        g[i] = type2_per_capita(x, m, present, D, i)
     end
     return g
 end
 
 # The derivatives G[i, l] = ∂g_i/∂x_l over the present species
-function type2_per_capita_jacobian!(G, x, m::TypeIIModel, present)
-    D = denominators(m, x, present)
+function type2_per_capita_jacobian!(G, x, m::TypeIIModel, present, D = denominators(m, x, present))
     S = length(x)
     fill!(G, 0)
     for i in 1:S

@@ -73,6 +73,18 @@ end
             δ = 1.0e-6 .* x
             Jfd = reduce(hcat, (type2_rates(m, x .+ δ[k] .* (1:12 .== k)) .- type2_rates(m, x .- δ[k] .* (1:12 .== k))) ./ (2δ[k]) for k in 1:12)
             @test J ≈ Jfd rtol = 1.0e-6
+            # the ODE right-hand side and Jacobian with absent species, against the model on
+            # the species present
+            ext = Base.get_extension(FoodWebs, :FoodWebsSciMLBaseExt)
+            present = rand(Xoshiro(seed + 900), Bool, 12)
+            prob = ext.type2_problem(m, x, (0.0, 1.0), present)
+            y = present .* x
+            rates(x) = (dx = similar(x); prob.f(dx, x, prob.p, 0.0); dx)
+            @test rates(x) ≈ y .* FoodWebs.type2_per_capita!(zeros(12), y, m, present)
+            Jx = zeros(12, 12)
+            prob.f.jac(Jx, x, prob.p, 0.0)
+            Jfd = reduce(hcat, (rates(x .+ δ[k] .* (1:12 .== k)) .- rates(x .- δ[k] .* (1:12 .== k))) ./ (2δ[k]) for k in 1:12)
+            @test Jx ≈ Jfd .* present' rtol = 1.0e-6 atol = 1.0e-12
             # the change from the Lotka–Volterra Jacobian: + F_ij λ_kj h_kj for prey i and k of a
             # shared predator j, and - x_j λ_kj h_kj G_j for predator j and its prey k
             λ = fluxes(fc, θ) ./ (x .* x')

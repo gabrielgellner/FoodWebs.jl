@@ -1,25 +1,39 @@
 module FoodWebsSciMLBaseExt
 
 using FoodWebs: FoodWebs, TypeIIModel, community_matrix, lotka_volterra, type2_dynamics
-using LinearAlgebra: Diagonal, mul!, norm
+using LinearAlgebra: Diagonal, norm
 using SciMLBase: SciMLBase, ODEFunction, ODEProblem, VectorContinuousCallback
 
 # Absent species (`p.present` false) take no part in the dynamics: their rate is 0 and their
 # abundance enters no other species' rate. Implicit solvers can leave them at rounding errors
 # instead of exactly 0.
 function lotka_volterra_rhs!(dx, x, p, t)
-    mul!(dx, p.A, p.present .* x)
-    dx .= p.present .* x .* (p.r .+ dx)
+    (; A, r, present) = p
+    dx .= r
+    for j in eachindex(x)
+        present[j] || continue
+        xj = x[j]
+        for i in eachindex(dx)
+            dx[i] += A[i, j] * xj
+        end
+    end
+    dx .= present .* x .* dx
     return nothing
 end
 
 # diag(r + A y) + diag(y) A diag(present), with y = present .* x
 function lotka_volterra_jacobian!(J, x, p, t)
-    y = p.present .* x
-    J .= y .* p.A .* p.present'
-    g = p.r .+ p.A * y
+    (; A, r, present) = p
+    for j in axes(J, 2), i in axes(J, 1)
+        J[i, j] = present[i] && present[j] ? x[i] * A[i, j] : zero(eltype(J))
+    end
     for i in eachindex(x)
-        p.present[i] && (J[i, i] += g[i])
+        present[i] || continue
+        g = r[i]
+        for j in eachindex(x)
+            present[j] && (g += A[i, j] * x[j])
+        end
+        J[i, i] += g
     end
     return nothing
 end
@@ -121,22 +135,27 @@ function FoodWebs.pulse_response(alg, community::NamedTuple, x̂::AbstractVector
     return FoodWebs.pulse_response(alg, community.A, community.r, x̂, δ, times; kwargs...)
 end
 
-# The type II model with absent species (`p.present` false) taking no part, as for Lotka–Volterra
+# The type II model with absent species (`p.present` false) taking no part, as for Lotka–Volterra.
+# The rates of present species do not depend on the abundances of absent ones, which can be
+# rounding errors. Each call allocates the vector of denominators: a buffer in `p` would be shared
+# by the trajectories of a threaded `EnsembleProblem`.
 function type2_rhs!(dx, x, p, t)
-    y = p.present .* x
-    FoodWebs.type2_per_capita!(dx, y, p.model, p.present)
-    dx .= y .* dx
+    D = FoodWebs.denominators(p.model, x, p.present)
+    FoodWebs.type2_per_capita!(dx, x, p.model, p.present, D)
+    dx .= p.present .* x .* dx
     return nothing
 end
 
 # diag(present g) + diag(y) ∂g/∂x diag(present), with y = present .* x
 function type2_jacobian!(J, x, p, t)
-    y = p.present .* x
-    FoodWebs.type2_per_capita_jacobian!(J, y, p.model, p.present)
-    J .= y .* J .* p.present'
-    g = FoodWebs.type2_per_capita!(similar(y), y, p.model, p.present)
+    (; model, present) = p
+    D = FoodWebs.denominators(model, x, present)
+    FoodWebs.type2_per_capita_jacobian!(J, x, model, present, D)
+    for j in axes(J, 2), i in axes(J, 1)
+        J[i, j] = present[i] && present[j] ? x[i] * J[i, j] : zero(eltype(J))
+    end
     for i in eachindex(x)
-        p.present[i] && (J[i, i] += g[i])
+        present[i] && (J[i, i] += FoodWebs.type2_per_capita(x, model, present, D, i))
     end
     return nothing
 end

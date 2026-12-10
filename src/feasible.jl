@@ -693,21 +693,21 @@ function coordinate_distribution(prior::CommunityPrior, fc::FeasibleCommunities,
     c.kind === :gain && return prior.gain
     c.kind === :self && return prior.self_regulation
     prior.growth isa NamedTuple || return prior.growth
-    return any(fc.eats[:, c.i]) ? prior.growth.consumer : prior.growth.basal
+    return any(view(fc.eats, :, c.i)) ? prior.growth.consumer : prior.growth.basal
 end
 
 """
-    logdensity(prior::CommunityPrior, fc::FeasibleCommunities, θ; atol = 1e-8)
+    logdensity(prior::CommunityPrior, fc::FeasibleCommunities, θ; atol = 1e-8, polytope = halfspaces(fc))
 
 The log density of the point `θ` of `fc` under `prior`, up to a constant: the sum of the log
 densities of the coordinates with a distribution, and `-Inf` outside the polytope (to within
-`atol`).
+`atol`). To evaluate many points, build `polytope = halfspaces(fc)` once and pass it.
 """
-function logdensity(prior::CommunityPrior, fc::FeasibleCommunities, θ::AbstractVector{<:Real}; atol::Real = 1.0e-8)
-    P = halfspaces(fc)
-    inside = all(P.lower .- atol .<= θ .<= P.upper .+ atol) && all(P.A * θ .<= P.b .+ atol) &&
-        all(abs.(P.C * θ .- P.d) .<= atol)
-    inside || return -Inf
+function logdensity(
+        prior::CommunityPrior, fc::FeasibleCommunities, θ::AbstractVector{<:Real}; atol::Real = 1.0e-8,
+        polytope = halfspaces(fc)
+    )
+    inside(polytope, θ, atol) || return -Inf
     check_tilt_lengths(prior, fc)
     ℓ = 0.0
     positions = kind_positions(fc)
@@ -716,6 +716,15 @@ function logdensity(prior::CommunityPrior, fc::FeasibleCommunities, θ::Abstract
         dist === nothing || (ℓ += coordinate_logpdf(dist, θ[k], positions[k]))
     end
     return ℓ
+end
+
+# whether θ is in the polytope P of `halfspaces`, to within atol
+function inside(P, θ, atol)
+    length(θ) == length(P.lower) ||
+        throw(DimensionMismatch("θ has length $(length(θ)), the polytope has $(length(P.lower)) coordinates"))
+    all(P.lower[k] - atol <= θ[k] <= P.upper[k] + atol for k in eachindex(θ)) || return false
+    all(LinearAlgebra.dot(row, θ) <= b + atol for (row, b) in zip(eachrow(P.A), P.b)) || return false
+    return all(abs(LinearAlgebra.dot(row, θ) - d) <= atol for (row, d) in zip(eachrow(P.C), P.d))
 end
 
 """
