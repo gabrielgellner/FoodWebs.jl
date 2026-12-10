@@ -127,6 +127,42 @@ end
     @test_throws ArgumentError compartments(-ones(3, 3))
 end
 
+@testset "modularity moves and merges" begin
+    # the gains of moves and merges match the change in Q, and the group lists stay consistent,
+    # for the density view and for signed weights
+    rng = Xoshiro(11)
+    web = niche_network(rng, 30, 0.15)
+    J = random_predprey(rng, web, Uniform(0, 1), 0.5)
+    for obj in (
+            FoodWebs.modularity_objective(web, :density, true, 1),
+            FoodWebs.modularity_objective(J, :density, false, 1; signed = true),
+        )
+        S = size(obj.w, 1)
+        st = FoodWebs.ModularityState(Matrix{Float64}(obj.w), obj.terms, rand(rng, 1:6, S); obj.total)
+        Q(g) = FoodWebs.partition_modularity(obj, g)
+        for _ in 1:200
+            if rand(rng) < 0.8
+                v, b = rand(rng, 1:S), rand(rng, 1:S)
+                g = copy(st.groups)
+                g[v] = b
+                @test FoodWebs.move_gain(st, v, b) ≈ Q(g) - Q(st.groups) atol = 1.0e-12
+                FoodWebs.move!(st, v, b)
+            elseif length(st.occupied) >= 2
+                a, b = rand(rng, st.occupied, 2)
+                a == b && continue
+                g = replace(st.groups, b => a)
+                @test FoodWebs.merge_gain(st, a, b) ≈ Q(g) - Q(st.groups) atol = 1.0e-12
+                FoodWebs.merge!(st, a, b)
+                @test st.groups == g
+            end
+        end
+        @test st.occupied == sort(unique(st.groups))
+        @test all(sort(st.members[c]) == findall(==(c), st.groups) for c in 1:S)
+        @test all(st.members[st.groups[v]][st.position[v]] == v for v in 1:S)
+        @test all(sum(st.so[st.groups .== c, :]; dims = 1) ≈ st.Gout[c:c, :] for c in st.occupied)
+    end
+end
+
 @testset "partition search against exact optima" begin
     # maximum modularity of the sparsest small webs, from test/fixtures/make_modularity_optimum.py
     header, rows = FoodWebs.read_csv(joinpath(@__DIR__, "fixtures", "modularity_optimum.csv"))
