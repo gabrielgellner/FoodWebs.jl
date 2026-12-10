@@ -114,6 +114,13 @@ The consumer-to-resource biomass ratio `x[predator] / x[prey]` on each feeding l
 named tuples `(prey, predator, ratio)`, leaving out cannibalism. Ratios near or above 1 mark
 top-heavy links (McCauley et al. 2018).
 """
+# Throws an ArgumentError naming the species whose biomass is missing or not positive
+function check_biomass(x)
+    bad = findall(xi -> ismissing(xi) || !(xi > 0), x)
+    isempty(bad) || throw(ArgumentError("biomasses must be positive; species $(join(bad, ", ")) have missing or non-positive biomass"))
+    return nothing
+end
+
 function biomass_ratios(web::AbstractMatrix, x::AbstractVector)
     S = LinearAlgebra.checksquare(web)
     length(x) == S || throw(DimensionMismatch("x must have length $S"))
@@ -125,11 +132,11 @@ end
 
 The least-squares slope of `log.(x)` against the trophic `levels`, so that `exp` of the slope is
 the mean biomass ratio per trophic level: below 1 for an Eltonian pyramid, above 1 for an
-inverted one. Biomasses must be positive.
+inverted one. Throws an `ArgumentError` when a biomass is missing or not positive.
 """
 function pyramid_slope(web::AbstractMatrix, x::AbstractVector; levels::AbstractVector = trophic_levels(web))
     length(x) == length(levels) || throw(DimensionMismatch("x and levels must have the same length"))
-    all(>(0), x) || throw(ArgumentError("biomasses must be positive"))
+    check_biomass(x)
     return least_squares(levels, log.(x)).slope
 end
 
@@ -138,9 +145,11 @@ end
 
 Whether every consumer's biomass is at most each of its prey's, along the feeding links of `web`
 (leaving out cannibalism): biomass never increases up a link. Webs with feeding loops cannot
-satisfy this strictly unless the species on a loop have equal biomass.
+satisfy this strictly unless the species on a loop have equal biomass. Throws an
+`ArgumentError` when a biomass is missing or not positive.
 """
 function is_pyramid(web::AbstractMatrix, x::AbstractVector)
+    check_biomass(x)
     return all(r.ratio <= 1 for r in biomass_ratios(web, x))
 end
 
@@ -148,9 +157,11 @@ end
     is_inverted_pyramid(web, x)
 
 Whether every consumer's biomass is at least each of its prey's, along the feeding links of
-`web` (leaving out cannibalism): biomass never decreases up a link.
+`web` (leaving out cannibalism): biomass never decreases up a link. Throws an `ArgumentError`
+when a biomass is missing or not positive.
 """
 function is_inverted_pyramid(web::AbstractMatrix, x::AbstractVector)
+    check_biomass(x)
     return all(r.ratio >= 1 for r in biomass_ratios(web, x))
 end
 

@@ -87,6 +87,12 @@ end
     @test is_inverted_pyramid(web, [1.0, 2.0, 4.0])
     @test pyramid_slope(web, [1.0, 1.0, 1.0]) == 0
     @test_throws ArgumentError pyramid_slope(web, [1.0, 0.0, 1.0])
+    # a missing biomass throws in every order of the links
+    for x in ([4.0, missing, 1.0], [missing, 2.0, 1.0], [4.0, 2.0, missing])
+        @test_throws ArgumentError is_pyramid(web, x)
+        @test_throws ArgumentError is_inverted_pyramid(web, x)
+        @test_throws ArgumentError pyramid_slope(web, x)
+    end
 end
 
 @testset "body mass ratios" begin
