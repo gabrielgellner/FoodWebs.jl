@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.15.0] - 2026-12-13
+
+### Miscellaneous
+
+- **deps**: Require PolytopeSamplers 0.11
+
 ## [0.14.0] - 2026-12-10
 
 ### Bug Fixes
