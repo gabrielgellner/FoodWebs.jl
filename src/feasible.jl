@@ -781,7 +781,7 @@ draw_growth_rates(web::AbstractMatrix; kwargs...) = draw_growth_rates(Random.def
 
 """
     sample_communities([rng], fc::FeasibleCommunities[, prior::CommunityPrior]; target_ess = 1000,
-                       sampler, exact = true, per_capita = :auto, kwargs...)
+                       sampler, exact = true, per_capita = :auto, communities = true, kwargs...)
 
 Sample the polytope of `fc`, uniformly or from the density of `prior`, with PolytopeSamplers.jl
 (load it to enable this method), running chains until their smallest effective sample size
@@ -814,8 +814,19 @@ R̂ of a coordinate do not depend on its scale.
 
 Returns a named tuple: `points`, a matrix with one sampled point per column after burn-in, pooled
 over chains; `communities`, a named tuple `(A, r, J)` for each point; `diagnostics`;
-`converged`; and `per_capita`, whether the chains ran in per capita coordinates. Throws an
+`converged`; `per_capita`, whether the chains ran in per capita coordinates; `model`, the
+`PolytopeSamplers.Warmup` or `Target` the chains sampled; `scale`, the vector that maps the
+chains' coordinates to those of `fc` (`points = scale .* θ`); and `nchains`, the number of
+chains, whose points fill equal consecutive blocks of the columns of `points`. Throws an
 `ArgumentError` if the polytope is empty or unbounded.
+
+The matrices of `communities` hold `2S² + S` numbers per point, several times the point itself
+on large webs. With `communities = false` they are not built and `communities` is `nothing`;
+compute what a study needs from each column of `points` with [`interaction_matrix`](@ref),
+[`growth_rates`](@ref) and [`community_matrix`](@ref). To keep the chains, write them with
+`PolytopeSamplers.write_archive(path, chains; model = res.model)`, where `chains` splits
+`points ./ res.scale` into its `res.nchains` blocks; `read_archive(path; model)` then checks
+that the archive belongs to the polytope.
 """
 function sample_communities end
 

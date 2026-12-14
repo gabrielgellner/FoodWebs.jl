@@ -131,7 +131,7 @@ end
 function FoodWebs.sample_communities(
         rng::AbstractRNG, fc::FeasibleCommunities, prior::Union{Nothing, CommunityPrior} = nothing;
         target_ess::Real = 1000, sampler = nothing, exact::Bool = true,
-        per_capita::Union{Bool, Symbol} = :auto, kwargs...
+        per_capita::Union{Bool, Symbol} = :auto, communities::Bool = true, kwargs...
     )
     per_capita in (true, false, :auto) ||
         throw(ArgumentError("per_capita must be true, false or :auto, given $per_capita"))
@@ -149,11 +149,18 @@ function FoodWebs.sample_communities(
     method = something(sampler, prior === nothing ? BilliardWalk() : CoordinateHitAndRun())
     result = sample_until_converged(rng, model, method; target_ess, kwargs...)
     points = scale .* reduce(hcat, result.chains)
-    communities = [
-        (A = interaction_matrix(fc, θ), r = growth_rates(fc, θ), J = community_matrix(fc, θ))
-            for θ in eachcol(points)
-    ]
-    return (; points, communities, result.diagnostics, result.converged, per_capita = used)
+    matrices = if communities
+        [
+            (A = interaction_matrix(fc, θ), r = growth_rates(fc, θ), J = community_matrix(fc, θ))
+                for θ in eachcol(points)
+        ]
+    else
+        nothing
+    end
+    return (;
+        points, communities = matrices, result.diagnostics, result.converged, per_capita = used, model, scale,
+        nchains = length(result.chains),
+    )
 end
 function FoodWebs.sample_communities(fc::FeasibleCommunities, args...; kwargs...)
     return FoodWebs.sample_communities(Random.default_rng(), fc, args...; kwargs...)

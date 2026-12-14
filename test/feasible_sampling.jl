@@ -59,6 +59,23 @@ end
     end
 end
 
+@testset "sampling without the community matrices" begin
+    fc = chain_communities()
+    full = sample_communities(Xoshiro(31), fc; target_ess = 200)
+    lean = sample_communities(Xoshiro(31), fc; target_ess = 200, communities = false)
+    @test lean.communities === nothing
+    @test lean.points == full.points
+    @test isequal(lean.diagnostics, full.diagnostics)
+    @test (lean.converged, lean.per_capita, lean.nchains) == (full.converged, full.per_capita, full.nchains)
+    # the chains' coordinates are those of the per capita polytope, in equal blocks per chain
+    @test size(lean.points, 2) % lean.nchains == 0
+    H = per_capita_halfspaces(fc)
+    @test lean.scale == H.scale
+    θ = lean.points ./ lean.scale
+    @test H.C * θ ≈ repeat(H.d, 1, size(θ, 2)) atol = 1.0e-8
+    @test community_matrix(fc, lean.points[:, 7]) == full.communities[7].J
+end
+
 @testset "two-species segment" begin
     # 2 eats 1, only the resource self-regulates: σ is uniform on [0, (r₁ - x₂ γ / e) / x₁]
     x, r, e = [2.0, 0.5], [3.0, -0.4], 0.25
