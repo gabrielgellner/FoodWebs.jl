@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.16.0] - 2026-12-14
+
+### Features
+
+- **feasible**: Add communities = false to sample_communities and return the sampling model, scale and chain count (#178)
+
 ## [0.15.0] - 2026-12-13
 
 ### Miscellaneous
